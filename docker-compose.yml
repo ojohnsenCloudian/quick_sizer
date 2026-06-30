@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    ports:
+      - "5344:5344"
+    environment:
+      DATABASE_URL: file:/app/data/dev.db
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

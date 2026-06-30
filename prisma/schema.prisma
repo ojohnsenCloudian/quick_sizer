@@ -1,0 +1,32 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Config {
+  id            String   @id @default(cuid())
+  token         String   @unique
+  shareCode     String // 6-digit code required to view this config
+  editCode      String // 6-digit code required to edit/save this config
+  notes         String?
+  nodes         Int
+  drivesPerNode Int
+  driveSize     Float
+  driveSizeUnit String // "TB" | "TiB"
+  policyType    String // "RF_1DC" | "RF_2DC" | "EC_1DC" | "EC_REPLICATED_2DC" | "EC_DISTRIBUTED_3DC"
+  rfCopiesDc1   Int? // RF_1DC: total copies. RF_2DC: copies in DC1
+  rfCopiesDc2   Int? // RF_2DC only: copies in DC2
+  ecK           Int?
+  ecM           Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}

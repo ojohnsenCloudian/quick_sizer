@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+build
+data
+*.db
+*.db-journal
+.env*
+.git
+.claude
+npm-debug.log*
