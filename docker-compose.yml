@@ -6,5 +6,8 @@ services:
     environment:
       DATABASE_URL: file:/app/data/dev.db
     volumes:
-      - ./data:/app/data
+      - app_data:/app/data
     restart: unless-stopped
+
+volumes:
+  app_data:
