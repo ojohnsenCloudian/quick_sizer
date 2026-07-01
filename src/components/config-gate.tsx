@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useEffect, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import { LockIcon, ServerIcon, ShieldCheckIcon, NotebookPenIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -21,26 +22,42 @@ type Unlocked = {
 };
 
 export function ConfigGate({ token }: { token: string }) {
-  const [code, setCode] = useState("");
+  const searchParams = useSearchParams();
+  const codeFromUrl = (searchParams?.get("code") ?? "").replace(/\D/g, "").slice(0, 6);
+
+  const [code, setCode] = useState(codeFromUrl);
   const [error, setError] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState<Unlocked | null>(null);
   const [isPending, startTransition] = useTransition();
+  const autoUnlocked = useRef(false);
 
-  function handleUnlock() {
+  function doUnlock(unlockCode: string) {
     setError(null);
     startTransition(async () => {
-      const res = await unlockConfig(token, code);
+      const res = await unlockConfig(token, unlockCode);
       if (!res.ok) {
         setError(res.error);
         return;
       }
       setUnlocked({
         mode: res.mode,
-        code,
+        code: unlockCode,
         notes: res.notes,
         calculatorInput: res.calculatorInput,
       });
     });
+  }
+
+  useEffect(() => {
+    if (!autoUnlocked.current && codeFromUrl.length === 6) {
+      autoUnlocked.current = true;
+      doUnlock(codeFromUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleUnlock() {
+    doUnlock(code);
   }
 
   if (!unlocked) {

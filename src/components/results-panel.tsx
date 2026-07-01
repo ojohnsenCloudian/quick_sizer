@@ -30,10 +30,35 @@ export function ResultsPanel({
   result,
   defaultUnit,
 }: {
-  result: CalculationResult;
+  result: CalculationResult | null;
   defaultUnit?: DriveSizeUnit;
 }) {
-  const [displayUnit, setDisplayUnit] = useState<DriveSizeUnit>(defaultUnit ?? result.unit);
+  const [displayUnit, setDisplayUnit] = useState<DriveSizeUnit>(defaultUnit ?? "TB");
+
+  if (!result) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <GaugeIcon className="size-4.5 text-muted-foreground" />
+            Net Available Storage
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <div className="mb-4 flex size-16 items-center justify-center rounded-full bg-muted/50">
+              <GaugeIcon className="size-7 text-muted-foreground/40" />
+            </div>
+            <p className="text-sm font-medium text-muted-foreground">No results yet</p>
+            <p className="mt-1 text-xs text-muted-foreground/70">
+              Fill in your configuration and click <span className="font-medium text-foreground">Calculate</span> to see results.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
   const efficiencyPct = (result.efficiency * 100).toFixed(1);
 
   return (
@@ -103,7 +128,7 @@ export function ResultsPanel({
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <FolderTreeIcon className="size-3.5" />
-              After filesystem ({(FILESYSTEM_OVERHEAD_PCT * 100).toFixed(0)}% overhead)
+              After filesystem ({(FILESYSTEM_OVERHEAD_PCT * 100).toFixed(2)}% overhead)
             </span>
             <span className="font-medium">
               {formatBytes(result.fsAdjustedBytes, displayUnit)}

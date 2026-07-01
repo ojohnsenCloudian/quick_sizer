@@ -33,11 +33,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full scroll-smooth antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Header />
         {children}
+        <footer className="mt-auto border-t border-border/50 py-4 text-center text-xs text-muted-foreground">
+          &copy; {new Date().getFullYear()} Cloudian, Inc. All rights reserved. Developed by Ole Petter Johnsen.
+        </footer>
         <Toaster position="bottom-right" />
       </body>
     </html>

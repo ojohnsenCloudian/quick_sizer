@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { ConfigGate } from "@/components/config-gate";
@@ -19,7 +20,9 @@ export default async function ConfigPage({
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
-      <ConfigGate token={token} />
+      <Suspense>
+        <ConfigGate token={token} />
+      </Suspense>
     </main>
   );
 }

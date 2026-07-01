@@ -78,6 +78,27 @@ export async function unlockConfig(token: string, code: string) {
   };
 }
 
+export async function findConfigByCode(code: string) {
+  const parsedCode = accessCodeSchema.safeParse(code);
+  if (!parsedCode.success) {
+    return { ok: false as const, error: "Code must be 6 digits" };
+  }
+
+  const config = await prisma.config.findFirst({
+    where: {
+      OR: [{ shareCode: parsedCode.data }, { editCode: parsedCode.data }],
+    },
+    select: { token: true },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (!config) {
+    return { ok: false as const, error: "No configuration found with that code." };
+  }
+
+  return { ok: true as const, token: config.token };
+}
+
 export async function updateConfig(token: string, editCode: string, input: ConfigInput) {
   const parsedCode = accessCodeSchema.safeParse(editCode);
   if (!parsedCode.success) {

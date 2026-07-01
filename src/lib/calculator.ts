@@ -38,8 +38,8 @@ export const DC_POLICIES: Record<1 | 2 | 3, PolicyType[]> = {
 };
 
 export const POLICY_MIN_NODES: Record<PolicyType, number> = {
-  RF_1DC: 2,
-  RF_2DC: 2,
+  RF_1DC: 3,
+  RF_2DC: 3,
   EC_1DC: 5,
   EC_REPLICATED_2DC: 10,
   EC_DISTRIBUTED_3DC: 6,
@@ -120,7 +120,8 @@ const BYTES_PER_TB = 1_000_000_000_000; // decimal, matches drive-vendor labelin
 const BYTES_PER_TIB = 1024 ** 4; // binary
 
 // Capacity lost to filesystem formatting/reserved blocks before any RF/EC math.
-export const FILESYSTEM_OVERHEAD_PCT = 0.1;
+// Matches Cloudian's reference tool: 3.13% overhead.
+export const FILESYSTEM_OVERHEAD_PCT = 0.0313;
 // HyperStore stops accepting writes once a disk crosses this fill threshold;
 // only capacity up to this line is actually writable.
 export const STOPWRITE_THRESHOLD_PCT = 0.9;

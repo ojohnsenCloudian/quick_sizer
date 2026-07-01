@@ -14,9 +14,12 @@ export function Header() {
             className="h-7 w-auto sm:h-8"
             priority
           />
-          <span className="hidden text-sm font-medium text-muted-foreground sm:inline">
-            Quick Sizer
-          </span>
+        </Link>
+        <Link
+          href="/help"
+          className="ml-auto text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          Help
         </Link>
       </div>
     </header>
