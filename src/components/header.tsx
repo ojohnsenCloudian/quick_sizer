@@ -15,12 +15,20 @@ export function Header() {
             priority
           />
         </Link>
-        <Link
-          href="/help"
-          className="ml-auto text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          Help
-        </Link>
+        <div className="ml-auto flex items-center gap-4">
+          <Link
+            href="/hardwarespec"
+            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Hardware
+          </Link>
+          <Link
+            href="/help"
+            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Help
+          </Link>
+        </div>
       </div>
     </header>
   );
