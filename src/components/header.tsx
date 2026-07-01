@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 
 export function Header() {
   return (
@@ -15,17 +16,11 @@ export function Header() {
             priority
           />
         </Link>
-        <div className="ml-auto flex items-center gap-4">
-          <Link
-            href="/hardwarespec"
-            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Hardware
+        <div className="ml-auto flex items-center gap-2">
+          <Link href="/hardwarespec" className={buttonVariants({ variant: "default" })}>
+            Hardware Guide
           </Link>
-          <Link
-            href="/help"
-            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
+          <Link href="/help" className={buttonVariants({ variant: "default" })}>
             Help
           </Link>
         </div>
