@@ -297,7 +297,7 @@ export default function HelpPage() {
                     <div className="h-5 w-px bg-border" />
                   </div>
                   <p className="text-xs text-muted-foreground pt-0.5">
-                    <span className="font-medium text-foreground">−3.13%</span> filesystem overhead
+                    <span className="font-medium text-foreground">−1%</span> filesystem overhead
                     (formatting &amp; reserved blocks)
                   </p>
                 </div>
@@ -307,7 +307,7 @@ export default function HelpPage() {
                   <FolderTreeIcon className="size-5 shrink-0 text-muted-foreground" />
                   <div className="flex-1">
                     <p className="font-medium text-sm">After Filesystem</p>
-                    <p className="text-xs text-muted-foreground">Raw × 96.87%</p>
+                    <p className="text-xs text-muted-foreground">Raw × 99%</p>
                   </div>
                 </div>
 
@@ -375,18 +375,18 @@ export default function HelpPage() {
                   </tr>
                   <tr>
                     <td className="px-4 py-2.5 font-medium">After filesystem</td>
-                    <td className="px-4 py-2.5 text-muted-foreground">× (1 − 3.13%)</td>
-                    <td className="px-4 py-2.5 text-right font-mono">1,522.4 TiB</td>
+                    <td className="px-4 py-2.5 text-muted-foreground">× (1 − 1%)</td>
+                    <td className="px-4 py-2.5 text-right font-mono">1,555.9 TiB</td>
                   </tr>
                   <tr>
                     <td className="px-4 py-2.5 font-medium">After EC (5+4)</td>
                     <td className="px-4 py-2.5 text-muted-foreground">× 5/9 = 55.6% efficiency</td>
-                    <td className="px-4 py-2.5 text-right font-mono">845.8 TiB</td>
+                    <td className="px-4 py-2.5 text-right font-mono">864.4 TiB</td>
                   </tr>
                   <tr className="font-semibold">
                     <td className="px-4 py-2.5">Net usable</td>
                     <td className="px-4 py-2.5 text-muted-foreground">× 90% stop-write</td>
-                    <td className="px-4 py-2.5 text-right font-mono text-brand">761.2 TiB</td>
+                    <td className="px-4 py-2.5 text-right font-mono text-brand">778.0 TiB</td>
                   </tr>
                 </tbody>
               </table>
