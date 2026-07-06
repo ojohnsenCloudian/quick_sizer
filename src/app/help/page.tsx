@@ -5,7 +5,6 @@ import {
   SlidersHorizontalIcon,
   NotebookPenIcon,
   HardDriveIcon,
-  FolderTreeIcon,
   ShieldHalfIcon,
   DropletsIcon,
   ArrowLeftIcon,
@@ -118,8 +117,8 @@ export default function HelpPage() {
             </p>
             <InfoBox>
               The result shown is the capacity HyperStore will let you actually write
-              to, after accounting for filesystem formatting, your chosen protection
-              policy, and the built-in stop-write safety threshold.
+              to, after accounting for your chosen protection policy and the built-in
+              stop-write safety threshold.
             </InfoBox>
             <p className="text-sm text-muted-foreground leading-relaxed">
               No login is required. When you are happy with your configuration, use
@@ -274,7 +273,7 @@ export default function HelpPage() {
           <section id="calculation">
             <SectionHeading>How Capacity Is Calculated</SectionHeading>
             <p className="mb-5 text-sm text-muted-foreground leading-relaxed">
-              Every result is produced by the same four-step formula applied to your
+              Every result is produced by the same three-step formula applied to your
               raw hardware numbers:
             </p>
 
@@ -288,26 +287,6 @@ export default function HelpPage() {
                   <div className="flex-1">
                     <p className="font-medium text-sm">Raw Capacity</p>
                     <p className="text-xs text-muted-foreground">Nodes × Drives/node × Drive size</p>
-                  </div>
-                </div>
-
-                {/* Connector */}
-                <div className="ml-7 flex items-start gap-3 py-1.5">
-                  <div className="flex flex-col items-center">
-                    <div className="h-5 w-px bg-border" />
-                  </div>
-                  <p className="text-xs text-muted-foreground pt-0.5">
-                    <span className="font-medium text-foreground">−1%</span> filesystem overhead
-                    (formatting &amp; reserved blocks)
-                  </p>
-                </div>
-
-                {/* After FS */}
-                <div className="flex items-center gap-3 rounded-lg bg-muted/40 px-4 py-3">
-                  <FolderTreeIcon className="size-5 shrink-0 text-muted-foreground" />
-                  <div className="flex-1">
-                    <p className="font-medium text-sm">After Filesystem</p>
-                    <p className="text-xs text-muted-foreground">Raw × 99%</p>
                   </div>
                 </div>
 
@@ -374,19 +353,14 @@ export default function HelpPage() {
                     <td className="px-4 py-2.5 text-right font-mono">1,571.6 TiB</td>
                   </tr>
                   <tr>
-                    <td className="px-4 py-2.5 font-medium">After filesystem</td>
-                    <td className="px-4 py-2.5 text-muted-foreground">× (1 − 1%)</td>
-                    <td className="px-4 py-2.5 text-right font-mono">1,555.9 TiB</td>
-                  </tr>
-                  <tr>
                     <td className="px-4 py-2.5 font-medium">After EC (5+4)</td>
                     <td className="px-4 py-2.5 text-muted-foreground">× 5/9 = 55.6% efficiency</td>
-                    <td className="px-4 py-2.5 text-right font-mono">864.4 TiB</td>
+                    <td className="px-4 py-2.5 text-right font-mono">873.1 TiB</td>
                   </tr>
                   <tr className="font-semibold">
                     <td className="px-4 py-2.5">Net usable</td>
                     <td className="px-4 py-2.5 text-muted-foreground">× 90% stop-write</td>
-                    <td className="px-4 py-2.5 text-right font-mono text-brand">778.0 TiB</td>
+                    <td className="px-4 py-2.5 text-right font-mono text-brand">785.8 TiB</td>
                   </tr>
                 </tbody>
               </table>

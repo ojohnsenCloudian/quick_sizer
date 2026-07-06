@@ -120,7 +120,7 @@ const BYTES_PER_TB = 1_000_000_000_000; // decimal, matches drive-vendor labelin
 const BYTES_PER_TIB = 1024 ** 4; // binary
 
 // Capacity lost to filesystem formatting/reserved blocks before any RF/EC math.
-export const FILESYSTEM_OVERHEAD_PCT = 0.01;
+export const FILESYSTEM_OVERHEAD_PCT = 0;
 // HyperStore stops accepting writes once a disk crosses this fill threshold;
 // only capacity up to this line is actually writable.
 export const STOPWRITE_THRESHOLD_PCT = 0.9;

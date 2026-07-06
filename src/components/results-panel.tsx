@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { GaugeIcon, HardDriveIcon, FolderTreeIcon, ShieldHalfIcon, DropletsIcon } from "lucide-react";
+import { GaugeIcon, HardDriveIcon, ShieldHalfIcon, DropletsIcon } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -19,7 +19,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import {
   formatBytes,
-  FILESYSTEM_OVERHEAD_PCT,
   STOPWRITE_THRESHOLD_PCT,
   POLICY_LABELS,
   type CalculationResult,
@@ -124,15 +123,6 @@ export function ResultsPanel({
               Raw
             </span>
             <span className="font-medium">{formatBytes(result.rawBytes, displayUnit)}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <FolderTreeIcon className="size-3.5" />
-              After filesystem ({(FILESYSTEM_OVERHEAD_PCT * 100).toFixed(2)}% overhead)
-            </span>
-            <span className="font-medium">
-              {formatBytes(result.fsAdjustedBytes, displayUnit)}
-            </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-muted-foreground">
