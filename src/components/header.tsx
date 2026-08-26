@@ -20,6 +20,9 @@ export function Header() {
           <Link href="/hardwarespec" className={buttonVariants({ variant: "default" })}>
             Hardware Guide
           </Link>
+          <Link href="/mcp" className={buttonVariants({ variant: "default" })}>
+            MCP
+          </Link>
           <Link href="/help" className={buttonVariants({ variant: "default" })}>
             Help
           </Link>
