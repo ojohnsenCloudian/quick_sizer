@@ -221,7 +221,25 @@ export async function OPTIONS() {
   return new Response(null, { status: 204, headers: CORS });
 }
 
+function requiresAuth(request: NextRequest): Response | null {
+  const auth = request.headers.get("authorization") ?? "";
+  if (auth.toLowerCase().startsWith("bearer ") && auth.length > 7) return null;
+
+  // No valid token — trigger OAuth discovery per MCP 2025-03-26 spec.
+  const origin = new URL(request.url).origin;
+  return new Response(null, {
+    status: 401,
+    headers: {
+      ...CORS,
+      "WWW-Authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-authorization-server"`,
+    },
+  });
+}
+
 export async function POST(request: NextRequest) {
+  const authChallenge = requiresAuth(request);
+  if (authChallenge) return authChallenge;
+
   let body: {
     jsonrpc?: string;
     method?: string;
