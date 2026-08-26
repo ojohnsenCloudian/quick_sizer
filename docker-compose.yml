@@ -5,6 +5,7 @@ services:
       - "5344:5344"
     environment:
       DATABASE_URL: file:/app/data/dev.db
+      BASE_URL: https://configurator.storio.dev
     volumes:
       - app_data:/app/data
     restart: unless-stopped

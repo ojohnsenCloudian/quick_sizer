@@ -1,23 +1,20 @@
 // OAuth 2.0 Authorization Server Metadata (RFC 8414)
 // Required for Claude Chat / Claude Cowork MCP connector registration.
 
+import { getBaseUrl } from "@/lib/base-url";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
-function base(request: Request) {
-  const url = new URL(request.url);
-  return `${url.protocol}//${url.host}`;
-}
-
 export async function OPTIONS() {
   return new Response(null, { status: 204, headers: CORS });
 }
 
 export async function GET(request: Request) {
-  const b = base(request);
+  const b = getBaseUrl(request);
   return Response.json(
     {
       issuer: b,

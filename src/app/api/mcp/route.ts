@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { getBaseUrl } from "@/lib/base-url";
 import {
   calculate,
   availablePolicies,
@@ -226,7 +227,7 @@ function requiresAuth(request: NextRequest): Response | null {
   if (auth.toLowerCase().startsWith("bearer ") && auth.length > 7) return null;
 
   // No valid token — trigger OAuth discovery per MCP 2025-03-26 spec.
-  const origin = new URL(request.url).origin;
+  const origin = getBaseUrl(request);
   return new Response(null, {
     status: 401,
     headers: {
