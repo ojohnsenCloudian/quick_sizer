@@ -7,6 +7,7 @@ import {
   MessageSquareIcon,
   ZapIcon,
   InfoIcon,
+  BotIcon,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
@@ -78,7 +79,7 @@ export default function McpPage() {
             MCP Server
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Connect the Quick Sizer to Claude Chat, Claude Cowork, and Claude Code.
+            Connect the Quick Sizer to Claude Chat, Claude Cowork, ChatGPT, and Claude Code.
           </p>
         </div>
         <Link href="/new" className={buttonVariants()}>Open Sizer</Link>
@@ -92,8 +93,8 @@ export default function McpPage() {
           <p className="text-sm text-muted-foreground leading-relaxed">
             Quick Sizer exposes a{" "}
             <strong className="text-foreground">Model Context Protocol (MCP) server</strong>{" "}
-            that lets Claude calculate Cloudian HyperStore storage capacity on your behalf — directly
-            inside a conversation. Once connected, you can ask Claude things like{" "}
+            that lets Claude or ChatGPT calculate Cloudian HyperStore storage capacity on your behalf — directly
+            inside a conversation. Once connected, you can ask things like{" "}
             <em>"size a 20-node cluster with EC 9+3"</em> and get an instant answer without
             opening the browser tool.
           </p>
@@ -179,6 +180,50 @@ export default function McpPage() {
                   <span className="text-muted-foreground pt-0.5">
                     Complete the OAuth sign-in flow. The connector is then available to
                     all members of your workspace.
+                  </span>
+                </li>
+              </ol>
+            </CardContent>
+          </Card>
+        </section>
+
+        {/* ChatGPT */}
+        <section>
+          <div className="mb-4 flex items-center gap-2">
+            <BotIcon className="size-5 text-brand" />
+            <h2 className="text-xl font-bold tracking-tight">ChatGPT (desktop app)</h2>
+          </div>
+          <Card>
+            <CardContent className="pt-5 space-y-4">
+              <ol className="space-y-4 text-sm">
+                <li className="flex items-start gap-3">
+                  <StepBadge n={1} />
+                  <span className="text-muted-foreground pt-0.5">
+                    Open the <strong className="text-foreground">ChatGPT desktop app</strong> and click
+                    your profile icon → <strong className="text-foreground">Settings</strong>.
+                  </span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <StepBadge n={2} />
+                  <span className="text-muted-foreground pt-0.5">
+                    Go to <strong className="text-foreground">Connectors</strong> and click{" "}
+                    <strong className="text-foreground">Add custom connector</strong>.
+                  </span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <StepBadge n={3} />
+                  <div className="flex-1 pt-0.5">
+                    <span className="text-muted-foreground">
+                      Enter the server URL and click <strong className="text-foreground">Save</strong>:
+                    </span>
+                    <CodeBlock>{MCP_URL}</CodeBlock>
+                  </div>
+                </li>
+                <li className="flex items-start gap-3">
+                  <StepBadge n={4} />
+                  <span className="text-muted-foreground pt-0.5">
+                    Complete the OAuth authorization prompt. The Quick Sizer tools will then be
+                    available in any new ChatGPT conversation.
                   </span>
                 </li>
               </ol>
