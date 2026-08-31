@@ -12,6 +12,15 @@ datasource db {
   provider = "sqlite"
 }
 
+model PageView {
+  id        String   @id @default(cuid())
+  path      String
+  createdAt DateTime @default(now())
+
+  @@index([path])
+  @@index([createdAt])
+}
+
 model Config {
   id            String   @id @default(cuid())
   token         String   @unique

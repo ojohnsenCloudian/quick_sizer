@@ -6,6 +6,7 @@ services:
     environment:
       DATABASE_URL: file:/app/data/dev.db
       BASE_URL: https://configurator.storio.dev
+      ADMIN_PASSWORD: changeme
     volumes:
       - app_data:/app/data
     restart: unless-stopped
