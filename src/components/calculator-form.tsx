@@ -222,6 +222,7 @@ export function CalculatorForm({
   }
 
   function handleDcChange(newDc: 1 | 2 | 3) {
+    if (newDc === dcCount) return;
     setResult(null);
     setDcCount(newDc);
     const newAvailable = availablePolicies(newDc, input.nodes);
