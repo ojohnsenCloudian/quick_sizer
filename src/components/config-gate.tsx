@@ -107,16 +107,11 @@ export function ConfigGate({ token }: { token: string }) {
 
   if (unlocked.mode === "edit") {
     return (
-      <div className="space-y-6">
-        <p className="text-sm text-muted-foreground">
-          Editing saved configuration — changes save in place to the same link.
-        </p>
-        <CalculatorForm
-          initial={unlocked.calculatorInput}
-          initialNotes={unlocked.notes}
-          editContext={{ token, editCode: unlocked.code }}
-        />
-      </div>
+      <CalculatorForm
+        initial={unlocked.calculatorInput}
+        initialNotes={unlocked.notes}
+        editContext={{ token, editCode: unlocked.code }}
+      />
     );
   }
 
@@ -177,9 +172,7 @@ export function ConfigGate({ token }: { token: string }) {
                   Copies: DC1={input.rfCopiesDc1}, DC2={input.rfCopiesDc2}
                 </div>
               )}
-              {(input.policyType === "EC_1DC" ||
-                input.policyType === "EC_REPLICATED_2DC" ||
-                input.policyType === "EC_DISTRIBUTED_3DC") && (
+              {input.policyType.startsWith("EC_") && (
                 <div className="text-muted-foreground">
                   Scheme: {input.ecK}+{input.ecM}
                 </div>
@@ -203,7 +196,7 @@ export function ConfigGate({ token }: { token: string }) {
         </div>
 
         <div>
-          <ResultsPanel result={result} defaultUnit={input.driveSizeUnit} />
+          <ResultsPanel result={result} input={input} />
         </div>
       </div>
     </div>

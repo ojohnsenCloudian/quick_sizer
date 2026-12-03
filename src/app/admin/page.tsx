@@ -13,6 +13,7 @@ const POLICY_COLORS: Record<string, string> = {
   EC_1DC: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   EC_REPLICATED_2DC: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
   EC_DISTRIBUTED_3DC: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  EC_DISTRIBUTED_4DC: "bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300",
 };
 
 function StatCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {

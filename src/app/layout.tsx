@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
-import { Header } from "@/components/header";
+import { SiteNav } from "@/components/site-nav";
 import { TrackView } from "@/components/track-view";
 import "./globals.css";
 
@@ -37,7 +37,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full scroll-smooth antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Header />
+        <SiteNav />
         <TrackView />
         {children}
         <footer className="mt-auto border-t border-border/50 py-4 text-center text-xs text-muted-foreground">

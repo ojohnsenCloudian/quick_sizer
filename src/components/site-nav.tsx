@@ -1,0 +1,333 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { findConfigByCode } from "@/app/actions";
+import { cn } from "@/lib/utils";
+import { useUnderline } from "@/components/use-underline";
+
+const TOOLS = [
+  {
+    label: "Size",
+    href: "/new",
+    desc: "Net usable capacity for a new HyperStore cluster. Results update as you go.",
+  },
+  {
+    label: "Expand",
+    href: "/expansion",
+    desc: "Add nodes to a cluster you already run and see exactly what you gain.",
+  },
+  {
+    label: "Hardware",
+    href: "/hardwarespec",
+    desc: "Reference specs for HDD and all-flash nodes, ready to send into the sizer.",
+  },
+  {
+    label: "MCP",
+    href: "/mcp",
+    desc: "Connect Claude, ChatGPT or Claude Code and size clusters from inside the conversation.",
+  },
+];
+
+const NO_TOOL_DESC = "Pick a tool, or read on below.";
+
+const HELP = { label: "Help", href: "/help" };
+
+/** Which tool is active, and whether this page is headed by the big headline nav. */
+function routeInfo(pathname: string): { active: number; headline: boolean } {
+  if (pathname.startsWith("/new")) return { active: 0, headline: true };
+  if (pathname.startsWith("/expansion")) return { active: 1, headline: true };
+  if (pathname.startsWith("/hardwarespec")) return { active: 2, headline: true };
+  if (pathname.startsWith("/mcp")) return { active: 3, headline: true };
+  // Help is headed by the headline too, with no tool selected.
+  if (pathname.startsWith("/help")) return { active: -1, headline: true };
+  // A saved sizing is still the sizer, just without the big headline.
+  if (pathname.startsWith("/c/")) return { active: 0, headline: false };
+  return { active: -1, headline: false };
+}
+
+/**
+ * Site navigation. Size, Expand and Hardware get a large headline nav that replaces the page
+ * title; once it scrolls away a compact 48px bar slides in. Every other page gets the compact
+ * bar as a sticky header.
+ */
+export function SiteNav() {
+  const pathname = usePathname();
+  const { active, headline } = routeInfo(pathname);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!headline || !el) return;
+    const io = new IntersectionObserver(([entry]) => {
+      setScrolled(!entry.isIntersecting && entry.boundingClientRect.bottom <= 0);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [headline]);
+
+  // The landing page's hero is its own headline nav, so it only gets the quiet top row.
+  if (pathname === "/") {
+    return (
+      <header className="mx-auto w-full max-w-[1120px] px-4 pt-[18px] text-sm sm:px-6">
+        <TopRow openSaved={false} pathname={pathname} />
+      </header>
+    );
+  }
+
+  if (!headline) {
+    return <CompactBar active={active} pathname={pathname} className="sticky top-0" />;
+  }
+
+  return (
+    <>
+      <header className="mx-auto w-full max-w-[1120px] px-4 pt-[18px] text-sm sm:px-6">
+        <TopRow openSaved pathname={pathname} />
+        <Headline active={active} sentinel={sentinel} />
+      </header>
+      <CompactBar
+        active={active}
+        pathname={pathname}
+        hidden={!scrolled}
+        className={cn(
+          "fixed inset-x-0 top-0 transition-[transform,opacity] duration-[250ms,200ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none",
+          scrolled ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-14 opacity-0"
+        )}
+      />
+    </>
+  );
+}
+
+function TopRow({ openSaved, pathname }: { openSaved: boolean; pathname: string }) {
+  const helpActive = pathname.startsWith(HELP.href);
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <Link href="/" className="flex shrink-0 items-center">
+        <Image src="/cloudian-logo-nav.png" alt="Cloudian" width={502} height={95} className="h-[22px] w-auto" priority />
+      </Link>
+      <div className="flex items-center gap-1.5 text-[13px] font-medium">
+        {openSaved && <OpenSaved variant="pill" />}
+        <Link
+          href={HELP.href}
+          aria-current={helpActive ? "page" : undefined}
+          className={cn(
+            "inline-flex h-8 items-center rounded-lg px-2.5 transition-colors hover:bg-muted hover:text-foreground",
+            helpActive ? "bg-muted text-foreground" : "text-muted-foreground"
+          )}
+        >
+          {HELP.label}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+// ── headline ─────────────────────────────────────────────────────────────────
+
+function Headline({ active, sentinel }: { active: number; sentinel: React.RefObject<HTMLDivElement | null> }) {
+  const { pos, linkRef } = useUnderline();
+  const [hover, setHover] = useState<number | null>(null);
+  const idx = hover ?? active;
+  const underline = idx >= 0 ? pos?.[idx] : undefined;
+
+  return (
+    <>
+      <div ref={sentinel} className="relative mt-[22px]" onMouseLeave={() => setHover(null)}>
+        <nav
+          aria-label="Tools"
+          className="relative flex items-baseline gap-3.5 overflow-x-auto [scrollbar-width:none] sm:gap-7 md:gap-9"
+        >
+          {TOOLS.map((t, i) => (
+            <Link
+              key={t.href}
+              href={t.href}
+              ref={linkRef(i)}
+              aria-current={i === active ? "page" : undefined}
+              onMouseEnter={() => setHover(i)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(null)}
+              className={cn(
+                "block whitespace-nowrap pb-3.5 text-[22px] font-semibold leading-none tracking-[-0.035em] outline-none transition-colors duration-[250ms] sm:text-[36px] md:text-[44px]",
+                idx === i ? "text-foreground" : "text-[oklch(0.86_0.01_255)]"
+              )}
+            >
+              {t.label}
+            </Link>
+          ))}
+          {underline && (
+            <span
+              aria-hidden
+              className="absolute bottom-0 z-10 h-1 rounded-sm bg-brand transition-[left,width] duration-[350ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
+              style={{ left: underline.left, width: underline.width }}
+            />
+          )}
+        </nav>
+        <div className="absolute inset-x-0 bottom-0 h-px bg-border" />
+      </div>
+      <p className="mt-3.5 min-h-5 max-w-[620px] text-muted-foreground">{TOOLS[idx]?.desc ?? NO_TOOL_DESC}</p>
+    </>
+  );
+}
+
+// ── compact bar ──────────────────────────────────────────────────────────────
+
+function CompactBar({
+  active,
+  pathname,
+  hidden,
+  className,
+}: {
+  active: number;
+  pathname: string;
+  hidden?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      inert={hidden}
+      aria-hidden={hidden || undefined}
+      className={cn("z-40 border-b border-border bg-background/90 backdrop-blur-[10px]", className)}
+    >
+      <div className="mx-auto flex h-12 w-full max-w-[1120px] items-center gap-5 px-4 text-sm sm:px-6">
+        <Link href="/" className="hidden shrink-0 sm:block">
+          <Image src="/cloudian-logo-nav.png" alt="Cloudian" width={502} height={95} className="h-[18px] w-auto" />
+        </Link>
+        <nav aria-label="Tools" className="flex h-full items-center gap-3.5 sm:gap-[18px]">
+          {TOOLS.map((t, i) => (
+            <Link
+              key={t.href}
+              href={t.href}
+              aria-current={i === active ? "page" : undefined}
+              className={cn(
+                "inline-flex h-12 items-center whitespace-nowrap font-semibold transition-colors hover:text-foreground",
+                i === active ? "text-foreground shadow-[inset_0_-2px_0_var(--brand)]" : "text-muted-foreground"
+              )}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-1.5 text-[13px] font-medium">
+          <OpenSaved variant="compact" />
+          <Link
+            href={HELP.href}
+            aria-current={pathname.startsWith(HELP.href) ? "page" : undefined}
+            className={cn(
+              "hidden px-2 transition-colors hover:text-foreground sm:inline",
+              pathname.startsWith(HELP.href) ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            {HELP.label}
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── open saved ───────────────────────────────────────────────────────────────
+
+/** "Open saved" pill with a small popover that takes a 6-digit share or edit code. */
+function OpenSaved({ variant }: { variant: "pill" | "compact" }) {
+  const router = useRouter();
+  const root = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function submit() {
+    if (code.length !== 6) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await findConfigByCode(code);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setOpen(false);
+      setCode("");
+      router.push(`/c/${res.token}?code=${code}`);
+    });
+  }
+
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          "inline-flex items-center whitespace-nowrap rounded-full border border-border bg-card text-foreground transition-colors hover:border-primary",
+          variant === "pill" ? "h-8 gap-2 pl-3 pr-1.5" : "h-[30px] px-3",
+          open && "border-primary"
+        )}
+      >
+        Open saved
+        {variant === "pill" && (
+          <span className="hidden rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] tracking-[.15em] text-muted-foreground sm:inline">
+            ••••••
+          </span>
+        )}
+      </button>
+      {open && (
+        <form
+          role="dialog"
+          aria-label="Open a saved sizing"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+          className="absolute right-0 top-full z-50 mt-2 flex w-[260px] flex-col gap-2.5 rounded-xl border border-border bg-card p-3 text-sm font-normal shadow-[0_8px_24px_rgb(0_0_0/0.08)] animate-in fade-in-0 slide-in-from-top-1"
+        >
+          <span className="font-semibold">Open a saved sizing</span>
+          <div className="flex gap-2">
+            <input
+              autoFocus
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="••••••"
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                setError(null);
+              }}
+              aria-label="6-digit share or edit code"
+              className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-center font-mono text-[15px] tracking-[0.3em] outline-none focus:border-brand focus:ring-[3px] focus:ring-brand/30"
+            />
+            <button
+              type="submit"
+              disabled={code.length !== 6 || pending}
+              className="h-9 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/85 disabled:opacity-50"
+            >
+              {pending ? "…" : "Open"}
+            </button>
+          </div>
+          <span className={cn("text-xs", error ? "text-destructive" : "text-muted-foreground")}>
+            {error ?? "Share code to view, edit code to make changes."}
+          </span>
+        </form>
+      )}
+    </div>
+  );
+}

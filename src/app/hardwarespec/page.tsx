@@ -3,22 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeftIcon,
+  ArrowRightIcon,
   CpuIcon,
   HardDriveIcon,
-  NetworkIcon,
   InfoIcon,
-  TriangleAlertIcon,
-  ServerIcon,
-  CircuitBoardIcon,
+  MinusIcon,
+  NetworkIcon,
+  PlusIcon,
   ZapIcon,
-  DatabaseIcon,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { WarningBox } from "@/components/sizer-ui";
 
-type DriveType = "flash" | "hdd";
+type DriveType = "hdd" | "flash";
 type FormFactor = "1u" | "2u" | "4u";
 
 interface SpecConfig {
@@ -34,9 +31,14 @@ interface SpecConfig {
   maxBandwidth: string;
   powerSupply: string;
   perNodeNote?: string;
+  // Data drives per node and orderable drive sizes (TB), used to prefill the sizer.
+  drivesPerNode: number;
+  sizeOptions: number[];
 }
 
-const SPECS: Record<string, SpecConfig> = {
+const HDD_SIZES = [16, 18, 20, 22, 24];
+
+const SPECS: Partial<Record<`${DriveType}-${FormFactor}`, SpecConfig>> = {
   "flash-1u": {
     cpu: "1× AMD EPYC 9555P",
     totalCores: "64 cores / 128 threads @ 3.2 GHz — 256 MB L3 cache",
@@ -49,6 +51,8 @@ const SPECS: Record<string, SpecConfig> = {
     baseNic: "2× 25 GbE on-board",
     maxBandwidth: "Up to 400 Gb (800 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated",
+    drivesPerNode: 10,
+    sizeOptions: [7.86, 15.36, 30.72],
   },
   "flash-2u": {
     cpu: "1× AMD EPYC 9554P",
@@ -62,6 +66,8 @@ const SPECS: Record<string, SpecConfig> = {
     baseNic: "2× 10 GbE on-board",
     maxBandwidth: "Up to 200 Gb (400 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated",
+    drivesPerNode: 22,
+    sizeOptions: [7.68, 15.36, 30.72],
   },
   "hdd-1u": {
     cpu: "2× Intel Xeon Gold 5318Y",
@@ -75,6 +81,8 @@ const SPECS: Record<string, SpecConfig> = {
     baseNic: "2× 10 GbE on-board",
     maxBandwidth: "Up to 200 Gb (400 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated",
+    drivesPerNode: 12,
+    sizeOptions: HDD_SIZES,
   },
   "hdd-2u": {
     cpu: "1× Intel Xeon Gold 6430",
@@ -88,6 +96,8 @@ const SPECS: Record<string, SpecConfig> = {
     baseNic: "2× 10 GbE on-board",
     maxBandwidth: "Up to 200 Gb (400 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated",
+    drivesPerNode: 24,
+    sizeOptions: HDD_SIZES,
   },
   "hdd-4u": {
     cpu: "2× Intel Xeon Gold 5318Y",
@@ -102,269 +112,316 @@ const SPECS: Record<string, SpecConfig> = {
     maxBandwidth: "Up to 200 Gb (400 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated (shared across both nodes)",
     perNodeNote: "4U chassis contains 2 independent nodes. All specs shown per node unless noted.",
+    drivesPerNode: 45,
+    sizeOptions: HDD_SIZES,
   },
 };
 
-const specRows: { key: keyof SpecConfig; label: string; icon: React.ReactNode }[] = [
-  { key: "cpu", label: "CPU", icon: <CpuIcon className="size-3.5" /> },
-  { key: "totalCores", label: "Cores / Threads", icon: <CpuIcon className="size-3.5" /> },
-  { key: "memory", label: "Memory", icon: <CircuitBoardIcon className="size-3.5" /> },
-  { key: "dataDrives", label: "Data Drives", icon: <HardDriveIcon className="size-3.5" /> },
-  { key: "driveSizes", label: "Drive Size Options", icon: <HardDriveIcon className="size-3.5" /> },
-  { key: "metadataDrives", label: "Metadata Drives", icon: <DatabaseIcon className="size-3.5" /> },
-  { key: "bootStorage", label: "Boot Storage", icon: <ServerIcon className="size-3.5" /> },
-  { key: "baseNic", label: "Base NIC", icon: <NetworkIcon className="size-3.5" /> },
-  { key: "maxBandwidth", label: "Max Bandwidth", icon: <NetworkIcon className="size-3.5" /> },
-  { key: "powerSupply", label: "Power Supply", icon: <ZapIcon className="size-3.5" /> },
+const DRIVE_TYPES: [DriveType, string][] = [
+  ["hdd", "HDD"],
+  ["flash", "Flash"],
 ];
+const FORM_FACTORS: FormFactor[] = ["1u", "2u", "4u"];
 
-function InfoBox({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex gap-3 rounded-lg border border-brand/30 bg-brand/8 p-4 text-sm">
-      <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand" />
-      <div className="text-foreground/80">{children}</div>
-    </div>
-  );
+function shortCpu(cpu: string) {
+  return cpu.replace("1× ", "").replace("Intel Xeon Gold", "Xeon").replace("AMD EPYC", "EPYC");
 }
 
-function WarnBox({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex gap-3 rounded-lg border border-amber-500/40 bg-amber-500/8 p-4 text-sm">
-      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-      <div className="text-foreground/80">{children}</div>
-    </div>
-  );
+function formatTb(tb: number) {
+  return tb >= 1000 ? `${(tb / 1000).toFixed(2)} PB` : `${tb.toFixed(2)} TB`;
 }
 
-function SegmentButton({
-  active,
-  disabled,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
+function NoteCard({ icon: Icon, title, children }: { icon: typeof CpuIcon; title: string; children: React.ReactNode }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className={cn(
-        "flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-all",
-        active
-          ? "bg-primary text-primary-foreground shadow-sm"
-          : "text-muted-foreground hover:text-foreground",
-        disabled && "cursor-not-allowed opacity-30"
-      )}
-    >
+    <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-card p-4 text-[13px] leading-[18px] text-muted-foreground">
+      <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+        <Icon className="size-4 text-[oklch(0.45_0.12_124)]" />
+        {title}
+      </div>
       {children}
-    </button>
+    </div>
   );
 }
 
 export default function HardwareSpecPage() {
   const [driveType, setDriveType] = useState<DriveType>("hdd");
   const [formFactor, setFormFactor] = useState<FormFactor>("1u");
+  const [sizeChoice, setSizeChoice] = useState(16);
+  const [nodes, setNodes] = useState(6);
 
-  function handleDriveType(t: DriveType) {
-    setDriveType(t);
-    if (t === "flash" && formFactor === "4u") setFormFactor("2u");
-  }
+  const spec = SPECS[`${driveType}-${formFactor}`] ?? SPECS["hdd-1u"]!;
+  const size = spec.sizeOptions.includes(sizeChoice) ? sizeChoice : spec.sizeOptions[0];
+  const rawTb = nodes * spec.drivesPerNode * size;
+  const nodeHint =
+    nodes < 3
+      ? "Below the 3-node minimum for replication"
+      : nodes < 5
+        ? "Replication only; erasure coding needs 5+"
+        : nodes < 6
+          ? "Erasure coding possible (e.g. 3+2)"
+          : "Erasure coding recommended at this size";
+  const sizerHref = `/new?nodes=${nodes}&drives=${spec.drivesPerNode}&size=${size}`;
 
-  const key = `${driveType}-${formFactor}`;
-  const spec = SPECS[key];
+  const groups = [
+    {
+      title: "Compute",
+      icon: CpuIcon,
+      rows: [
+        ["CPU", spec.cpu],
+        ["Cores / Threads", spec.totalCores],
+        ["Memory", spec.memory],
+      ],
+    },
+    {
+      title: "Storage",
+      icon: HardDriveIcon,
+      rows: [
+        ["Data Drives", spec.dataDrives],
+        ["Drive Size Options", spec.driveSizes],
+        ["Metadata Drives", spec.metadataDrives],
+        ["Boot Storage", spec.bootStorage],
+      ],
+    },
+    {
+      title: "Network & Power",
+      icon: NetworkIcon,
+      rows: [
+        ["Base NIC", spec.baseNic],
+        ["Max Bandwidth", spec.maxBandwidth],
+        ["Power Supply", spec.powerSupply],
+      ],
+    },
+  ];
 
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
-      {/* Header */}
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link
-            href="/"
-            className="mb-3 flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-3.5" />
-            Back
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            Hardware Specifications
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Reference specs for building your own Cloudian HyperStore nodes.
-          </p>
-        </div>
-        <Link href="/new" className={buttonVariants()}>Open Sizer</Link>
-      </div>
-
-      {/* Selectors */}
-      <div className="mb-6 space-y-3">
-        {/* Drive type */}
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Drive Type
-          </p>
-          <div className="flex gap-1 rounded-xl border border-border bg-muted/30 p-1">
-            <SegmentButton active={driveType === "hdd"} onClick={() => handleDriveType("hdd")}>
-              HDD / Hybrid
-            </SegmentButton>
-            <SegmentButton active={driveType === "flash"} onClick={() => handleDriveType("flash")}>
-              All-Flash
-            </SegmentButton>
-          </div>
-        </div>
-
-        {/* Form factor */}
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Form Factor
-          </p>
-          <div className="flex gap-1 rounded-xl border border-border bg-muted/30 p-1">
-            <SegmentButton active={formFactor === "1u"} onClick={() => setFormFactor("1u")}>
-              1U
-            </SegmentButton>
-            <SegmentButton active={formFactor === "2u"} onClick={() => setFormFactor("2u")}>
-              2U
-            </SegmentButton>
-            <SegmentButton
-              active={formFactor === "4u"}
-              disabled={driveType === "flash"}
-              onClick={() => setFormFactor("4u")}
-            >
-              4U
-            </SegmentButton>
-          </div>
-          {driveType === "flash" && (
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              4U is not available for All-Flash configurations.
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Hero stat strip */}
-      {spec && (
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className={cn(
-            "rounded-xl border p-4",
-            driveType === "flash" ? "border-brand/30 bg-brand/8" : "border-border bg-card"
-          )}>
-            <p className="text-xs text-muted-foreground">Data Drives</p>
-            <p className="mt-1 text-lg font-bold">{spec.dataDriveCount}</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Memory</p>
-            <p className="mt-1 text-lg font-bold">{spec.memory.split(" (")[0]}</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">CPU</p>
-            <p className="mt-1 text-lg font-bold">{spec.cpu.split(" — ")[0]}</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Base NIC</p>
-            <p className="mt-1 text-lg font-bold">{spec.baseNic.replace(" on-board", "")}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Per-node note for 4U */}
-      {spec?.perNodeNote && (
-        <div className="mb-4">
-          <WarnBox>{spec.perNodeNote}</WarnBox>
-        </div>
-      )}
-
-      {/* Spec table */}
-      {spec && (
-        <div className="mb-10 overflow-hidden rounded-xl border">
-          <table className="w-full text-sm">
-            <tbody className="divide-y">
-              {specRows.map((row) => (
-                <tr key={row.key} className="hover:bg-muted/20">
-                  <td className="w-40 px-4 py-3 sm:w-48">
-                    <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      {row.icon}
-                      {row.label}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-medium">
-                    {spec[row.key] as string}
-                  </td>
-                </tr>
+    <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-7 px-4 pb-16 pt-6 text-sm sm:px-6">
+      <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex min-w-0 flex-col gap-5">
+          {/* Node picker */}
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-baseline justify-between">
+              <span className="font-semibold">1 · Choose a node</span>
+              <span className="text-xs text-muted-foreground">Drive type × form factor</span>
+            </div>
+            <div className="grid grid-cols-[52px_repeat(3,minmax(0,1fr))] items-stretch gap-2 sm:grid-cols-[72px_repeat(3,minmax(0,1fr))]">
+              <span />
+              {FORM_FACTORS.map((f) => (
+                <span key={f} className="text-center text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                  {f}
+                </span>
               ))}
-            </tbody>
-          </table>
+              {DRIVE_TYPES.map(([t, label]) => (
+                <div key={t} className="contents">
+                  <span className="flex items-center text-[13px] font-semibold">{label}</span>
+                  {FORM_FACTORS.map((f) => {
+                    const sp = SPECS[`${t}-${f}`];
+                    if (!sp) {
+                      return (
+                        <div
+                          key={f}
+                          className="flex items-center justify-center rounded-xl border-[1.5px] border-dashed border-border px-3.5 py-3 text-center text-xs text-muted-foreground"
+                        >
+                          Not offered for All-Flash
+                        </div>
+                      );
+                    }
+                    const sel = driveType === t && formFactor === f;
+                    return (
+                      <button
+                        key={f}
+                        type="button"
+                        aria-pressed={sel}
+                        onClick={() => {
+                          setDriveType(t);
+                          setFormFactor(f);
+                        }}
+                        className={cn(
+                          "flex min-w-0 flex-col gap-1 rounded-xl border-[1.5px] px-3.5 py-3 text-left transition-colors",
+                          sel ? "border-primary bg-primary/[0.06]" : "border-border bg-card hover:border-primary/40"
+                        )}
+                      >
+                        <span className="truncate font-semibold">{sp.dataDriveCount}</span>
+                        <span className="text-xs leading-4 text-muted-foreground">
+                          {sp.memory.split(" (")[0].replace(" per node", "")} · {shortCpu(sp.cpu)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Spec detail */}
+          <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-[22px] py-[18px]">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                  {driveType === "flash" ? "All-Flash" : "HDD / Hybrid"}
+                </div>
+                <div className="text-xl font-semibold tracking-[-0.01em]">{formFactor.toUpperCase()} node</div>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <span className="inline-flex h-[26px] items-center whitespace-nowrap rounded-full bg-brand/20 px-2.5 text-xs font-semibold text-[oklch(0.38_0.1_124)]">
+                  {spec.dataDriveCount}
+                </span>
+                <span className="inline-flex h-[26px] items-center whitespace-nowrap rounded-full bg-muted px-2.5 text-xs font-semibold">
+                  {spec.memory.split(" (")[0]}
+                </span>
+                <span className="inline-flex h-[26px] items-center whitespace-nowrap rounded-full bg-muted px-2.5 text-xs font-semibold">
+                  {spec.baseNic.replace(" on-board", "")}
+                </span>
+              </div>
+            </div>
+            {spec.perNodeNote && (
+              <div className="mx-[22px] mt-4">
+                <WarningBox>{spec.perNodeNote}</WarningBox>
+              </div>
+            )}
+            <div className="grid py-1.5 sm:grid-cols-3">
+              {groups.map((g, i) => (
+                <div
+                  key={g.title}
+                  className={cn(
+                    "flex flex-col gap-3 px-[22px] py-4",
+                    i > 0 && "border-t border-border sm:border-l sm:border-t-0"
+                  )}
+                >
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                    <g.icon className="size-3.5 text-[oklch(0.45_0.12_124)]" />
+                    {g.title}
+                  </div>
+                  {g.rows.map(([label, value]) => (
+                    <div key={label}>
+                      <div className="text-xs text-muted-foreground">{label}</div>
+                      <div className="font-medium leading-[19px] text-pretty">{value}</div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div className="flex flex-col gap-2.5">
+            <span className="font-semibold">Hardware notes</span>
+            <div className="flex gap-3 rounded-xl border border-brand/40 bg-brand/[0.08] px-4 py-3.5">
+              <InfoIcon className="mt-0.5 size-4 shrink-0 text-[oklch(0.45_0.12_124)]" />
+              <div>
+                <strong>Metadata always on NVMe.</strong> HyperStore stores object metadata and the Cassandra ring on
+                dedicated NVMe drives — even in HDD configurations. Plan for at least 2 separate NVMe SSDs per node, in
+                addition to data drives and boot drives.
+              </div>
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              <NoteCard icon={NetworkIcon} title="Network Sizing">
+                <ul className="flex list-disc flex-col gap-1 pl-4">
+                  <li>
+                    <strong className="text-foreground">HDD nodes:</strong> 2× 10 GbE base. Add 25 GbE or 100 GbE NIC
+                    cards for high-throughput workloads.
+                  </li>
+                  <li>
+                    <strong className="text-foreground">Flash nodes:</strong> 2× 25 GbE minimum. Add 100 Gb or 400 Gb
+                    QSFP NICs for cluster interconnect at scale.
+                  </li>
+                  <li>Use LACP bonding to double effective bandwidth on the same switch infrastructure.</li>
+                </ul>
+              </NoteCard>
+              <NoteCard icon={HardDriveIcon} title="Drive Compatibility">
+                <div>
+                  HyperStore supports SAS and SATA HDDs, U.2 NVMe SSDs, and M.2 NVMe for boot. Use enterprise-grade
+                  drives — consumer SSDs lack the write endurance (DWPD) required for metadata nodes under sustained
+                  workloads. Verify HBA / controller compatibility with Cloudian before procurement.
+                </div>
+              </NoteCard>
+              <NoteCard icon={ZapIcon} title="Power & Cooling">
+                <div>
+                  All configurations require <strong className="text-foreground">redundant Titanium-rated PSUs</strong>.
+                  Dense 4U HDD configurations require front-to-back airflow racks. Flash nodes require higher PSU
+                  capacity per rack unit due to NVMe power density.
+                </div>
+              </NoteCard>
+            </div>
+          </div>
         </div>
-      )}
 
-      {/* Hardware Notes */}
-      <h2 className="mb-4 text-xl font-bold tracking-tight">Hardware Notes</h2>
-      <div className="space-y-4">
-        <InfoBox>
-          <strong>Metadata always on NVMe.</strong> HyperStore stores object metadata and
-          the Cassandra ring on dedicated NVMe drives — even in HDD configurations. Plan for
-          at least 2 separate NVMe SSDs per node, in addition to data drives and boot drives.
-        </InfoBox>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <NetworkIcon className="size-4 text-brand" />
-              Network Sizing
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <ul className="ml-4 list-disc space-y-1">
-              <li>
-                <strong className="text-foreground">HDD nodes:</strong> 2× 10 GbE base.
-                Add 25 GbE or 100 GbE NIC cards for high-throughput workloads.
-              </li>
-              <li>
-                <strong className="text-foreground">Flash nodes:</strong> 2× 25 GbE minimum.
-                Add 100 Gb or 400 Gb QSFP NICs for cluster interconnect at scale.
-              </li>
-              <li>
-                Use LACP bonding to double effective bandwidth on the same switch infrastructure.
-              </li>
-            </ul>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <HardDriveIcon className="size-4 text-brand" />
-              Drive Compatibility
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            HyperStore supports SAS and SATA HDDs, U.2 NVMe SSDs, and M.2 NVMe for boot.
-            Use enterprise-grade drives — consumer SSDs lack the write endurance (DWPD)
-            required for metadata nodes under sustained workloads. Verify HBA / controller
-            compatibility with Cloudian before procurement.
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ZapIcon className="size-4 text-brand" />
-              Power &amp; Cooling
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            All configurations require <strong className="text-foreground">redundant Titanium-rated PSUs</strong>.
-            Dense 4U HDD configurations require front-to-back airflow racks.
-            Flash nodes require higher PSU capacity per rack unit due to NVMe power density.
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="mt-10 flex justify-center">
-        <Link href="/new" className={buttonVariants({ size: "lg" })}>
-          Open Sizer
-        </Link>
+        {/* Size this node */}
+        <aside className="flex flex-col gap-4 rounded-2xl border border-border/70 bg-card px-[22px] py-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] lg:sticky lg:top-[84px]">
+          <div>
+            <div className="font-semibold">2 · Size this node</div>
+            <div className="text-[13px] text-muted-foreground">Pick a drive size and node count; we&apos;ll prefill the sizer.</div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-[13px] font-medium">Data drive size</span>
+            <div className="flex flex-wrap gap-1.5">
+              {spec.sizeOptions.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={size === v}
+                  onClick={() => setSizeChoice(v)}
+                  className={cn(
+                    "h-8 whitespace-nowrap rounded-full border-[1.5px] px-3 text-[13px] font-semibold tabular-nums transition-colors",
+                    size === v
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card hover:border-primary/40"
+                  )}
+                >
+                  {v} TB
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="hw-nodes" className="text-[13px] font-medium">
+              Nodes
+            </label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Fewer nodes"
+                onClick={() => setNodes((n) => Math.max(1, n - 1))}
+                className="flex size-10 items-center justify-center rounded-[10px] border border-border bg-card hover:bg-muted"
+              >
+                <MinusIcon className="size-4" />
+              </button>
+              <input
+                id="hw-nodes"
+                type="number"
+                min={1}
+                value={nodes}
+                onChange={(e) => setNodes(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
+                className="h-10 min-w-0 flex-1 rounded-[10px] border border-border bg-background text-center text-lg font-semibold tabular-nums outline-none [appearance:textfield] focus:border-brand focus:ring-[3px] focus:ring-brand/30 [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              <button
+                type="button"
+                aria-label="More nodes"
+                onClick={() => setNodes((n) => n + 1)}
+                className="flex size-10 items-center justify-center rounded-[10px] border border-border bg-card hover:bg-muted"
+              >
+                <PlusIcon className="size-4" />
+              </button>
+            </div>
+            <span className="text-xs text-muted-foreground">{nodeHint}</span>
+          </div>
+          <div className="flex flex-col gap-1 rounded-xl bg-muted/60 px-3.5 py-3">
+            <div className="text-xs text-muted-foreground">Raw capacity</div>
+            <div className="text-2xl font-semibold tracking-[-0.02em] tabular-nums">{formatTb(rawTb)}</div>
+            <div className="text-xs text-muted-foreground">
+              {nodes} × {spec.drivesPerNode} drives × {size} TB{formFactor === "4u" ? " (45 drives/node)" : ""}
+            </div>
+          </div>
+          <Link
+            href={sizerHref}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-[10px] bg-primary text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
+          >
+            Open in sizer
+            <ArrowRightIcon className="size-4" />
+          </Link>
+          <p className="text-center text-xs leading-4 text-muted-foreground">
+            Hardware step prefilled · you&apos;ll choose protection next
+          </p>
+        </aside>
       </div>
     </main>
   );

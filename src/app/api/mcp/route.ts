@@ -4,7 +4,13 @@ import {
   calculate,
   availablePolicies,
   availableEcSchemes,
+  evenNodeOptions,
   formatBytes,
+  splitsEvenly,
+  POLICY_DC_COUNT,
+  distributedPresets,
+  isDistributedEc,
+  type DcCount,
   POLICY_LABELS,
   type PolicyType,
   type DriveSizeUnit,
@@ -12,6 +18,7 @@ import {
 } from "@/lib/calculator";
 import { prisma } from "@/lib/db";
 import { configToCalculatorInput } from "@/lib/config-mapping";
+import { computeExpansion, currentClusterIssue, evenAddOptions, planToSearch, policyName, EMPTY_PLAN, type ExpansionPlan } from "@/lib/expansion";
 
 export const dynamic = "force-dynamic";
 
@@ -46,12 +53,18 @@ const TOOLS = [
     name: "calculate_capacity",
     description:
       "Calculate net usable storage capacity for a Cloudian HyperStore cluster. " +
-      "Returns raw capacity, post-policy capacity, and net writable capacity (after the 90% stop-write threshold).",
+      "Returns raw capacity, post-policy capacity, and net writable capacity (after the 90% stop-write threshold). " +
+      "Multi-DC policies require the same number of nodes in every data center: if `nodes` doesn't divide evenly " +
+      "by the policy's DC count the result is `valid: false` with no capacity, and `suggestions` lists the nearest " +
+      "valid node counts with their capacity. Never report capacity for an invalid configuration.",
     inputSchema: {
       type: "object",
       required: ["nodes", "drivesPerNode", "driveSize", "policyType"],
       properties: {
-        nodes: { type: "number", description: "Total storage nodes across all DCs" },
+        nodes: {
+          type: "number",
+          description: "Total storage nodes across all DCs. Must be divisible by the policy's DC count (2 or 3 for multi-DC policies).",
+        },
         drivesPerNode: { type: "number", description: "Data drives per node" },
         driveSize: { type: "number", description: "Capacity of a single drive" },
         driveSizeUnit: {
@@ -62,11 +75,12 @@ const TOOLS = [
         },
         policyType: {
           type: "string",
-          enum: ["RF_1DC", "RF_2DC", "EC_1DC", "EC_REPLICATED_2DC", "EC_DISTRIBUTED_3DC"],
+          enum: ["RF_1DC", "RF_2DC", "EC_1DC", "EC_REPLICATED_2DC", "EC_DISTRIBUTED_3DC", "EC_DISTRIBUTED_4DC"],
           description:
             "RF_1DC: N copies in 1 DC | RF_2DC: copies split across 2 DCs | " +
             "EC_1DC: erasure coding in 1 DC | EC_REPLICATED_2DC: full EC stripe in each of 2 DCs | " +
-            "EC_DISTRIBUTED_3DC: fragments spread across 3 DCs",
+            "EC_DISTRIBUTED_3DC: fragments spread across 3 DCs (presets 5+4, 7+5) | " +
+            "EC_DISTRIBUTED_4DC: fragments spread across 4 DCs (presets 8+4, 7+5)",
         },
         rfCopies: { type: "number", description: "RF_1DC only — number of full copies (default 3)" },
         rfCopiesDc1: { type: "number", description: "RF_2DC only — copies in DC1 (default 2)" },
@@ -79,12 +93,14 @@ const TOOLS = [
   {
     name: "list_policies",
     description:
-      "List the Cloudian HyperStore data protection policies available for a given number of data centers and nodes.",
+      "List the Cloudian HyperStore data protection policies available for a given number of data centers and nodes. " +
+      "Every DC must hold the same number of nodes; if `nodes` doesn't divide evenly by `dcCount`, no policies are " +
+      "returned and `suggested_node_counts` gives the nearest valid totals.",
     inputSchema: {
       type: "object",
       required: ["dcCount"],
       properties: {
-        dcCount: { type: "number", enum: [1, 2, 3], description: "Number of data centers" },
+        dcCount: { type: "number", enum: [1, 2, 3, 4], description: "Number of data centers" },
         nodes: {
           type: "number",
           description: "Total node count — filters out policies that need more nodes than you have (default 100)",
@@ -97,16 +113,59 @@ const TOOLS = [
     name: "list_ec_schemes",
     description:
       "List the erasure coding k+m schemes supported for a given policy type and node count. " +
-      "Returns efficiency, minimum nodes required, and fault tolerance for each scheme.",
+      "Returns efficiency, minimum total nodes required, and fault tolerance for each scheme. " +
+      "For multi-DC policies the node count must split evenly across DCs; otherwise no schemes are returned and " +
+      "`suggested_node_counts` gives the nearest valid totals.",
     inputSchema: {
       type: "object",
       required: ["policyType", "nodes"],
       properties: {
         policyType: {
           type: "string",
-          enum: ["EC_1DC", "EC_REPLICATED_2DC", "EC_DISTRIBUTED_3DC"],
+          enum: ["EC_1DC", "EC_REPLICATED_2DC", "EC_DISTRIBUTED_3DC", "EC_DISTRIBUTED_4DC"],
         },
         nodes: { type: "number", description: "Total node count" },
+      },
+    },
+  },
+  {
+    name: "calculate_expansion",
+    description:
+      "Expansion calculator: capacity gained by adding nodes to an existing Cloudian HyperStore cluster. " +
+      "Describe the current cluster (or load it from a saved sizing with `currentCode`), the nodes to add, and optionally " +
+      "a wider EC scheme to move to after expanding (newEcK/newEcM). Returns net usable before and after, the gain, where " +
+      "the writable capacity comes from (existing nodes, new nodes, scheme change), planning notes, a suggested wider " +
+      "scheme, and a link that opens the plan in the web expansion calculator. New nodes may use different drives than " +
+      "existing ones. Every DC must keep the same number of nodes: if the current or total node count doesn't split " +
+      "evenly across the policy's DCs the result is `valid: false` with suggested node counts (and their results). " +
+      "Never report capacity for an invalid plan.",
+    inputSchema: {
+      type: "object",
+      required: ["addNodes"],
+      properties: {
+        currentCode: {
+          type: "string",
+          description: "6-digit share or edit code of a saved sizing to use as the current cluster. Replaces the current* / policy fields.",
+        },
+        currentNodes: { type: "number", description: "Nodes in the cluster today (all DCs)" },
+        currentDrivesPerNode: { type: "number", description: "Data drives per existing node" },
+        currentDriveSize: { type: "number", description: "Drive size in existing nodes" },
+        driveSizeUnit: { type: "string", enum: ["TB", "TiB"], default: "TB", description: "Unit for all drive sizes" },
+        policyType: {
+          type: "string",
+          enum: ["RF_1DC", "RF_2DC", "EC_1DC", "EC_REPLICATED_2DC", "EC_DISTRIBUTED_3DC", "EC_DISTRIBUTED_4DC"],
+          description: "Protection policy the cluster runs today; also sets the DC count (1 to 4).",
+        },
+        ecK: { type: "number", description: "EC policies — current data fragments (k)" },
+        ecM: { type: "number", description: "EC policies — current parity fragments (m)" },
+        rfCopies: { type: "number", description: "RF_1DC only — replica count (default 3)" },
+        rfCopiesDc1: { type: "number", description: "RF_2DC only — copies in DC1 (default 2)" },
+        rfCopiesDc2: { type: "number", description: "RF_2DC only — copies in DC2 (default 1)" },
+        addNodes: { type: "number", description: "Nodes to add in total, spread evenly across the DCs" },
+        addDrivesPerNode: { type: "number", description: "Data drives per new node (default: same as current)" },
+        addDriveSize: { type: "number", description: "Drive size in new nodes, same unit (default: same as current)" },
+        newEcK: { type: "number", description: "EC only — move the whole cluster to this k after expanding" },
+        newEcM: { type: "number", description: "EC only — move the whole cluster to this m after expanding" },
       },
     },
   },
@@ -114,7 +173,8 @@ const TOOLS = [
     name: "get_saved_sizing",
     description:
       "Retrieve a previously saved Quick Sizer configuration by its 6-digit share or edit code. " +
-      "Returns the hardware inputs, policy, calculated capacity, notes, and a direct link.",
+      "Returns the hardware inputs, policy, topology, calculated capacity, warnings, notes, and a direct link. " +
+      "Older sizings with an uneven node split across DCs come back with `valid: false` and suggested node counts.",
     inputSchema: {
       type: "object",
       required: ["code"],
@@ -126,6 +186,39 @@ const TOOLS = [
 ];
 
 // ── Tool implementations ────────────────────────────────────────────────────
+
+type Dc = DcCount;
+
+// Every DC must hold the same number of nodes. Returns null when the split is valid,
+// otherwise an explanation plus the nearest valid node counts.
+function unevenSplit(nodes: number, dcCount: Dc) {
+  if (splitsEvenly(nodes, dcCount)) return null;
+  const options = evenNodeOptions(nodes, dcCount);
+  return {
+    error:
+      `${nodes} nodes can't be split evenly across ${dcCount} data centers; every DC needs the same number of nodes. ` +
+      `Use ${options.join(" or ")} nodes instead.`,
+    suggested_node_counts: options.map((n) => ({ nodes: n, nodes_per_dc: n / dcCount })),
+  };
+}
+
+function capacitySummary(r: ReturnType<typeof calculate>, u: DriveSizeUnit) {
+  return {
+    raw: formatBytes(r.rawBytes, u),
+    after_policy: formatBytes(r.policyUsableBytes, u),
+    net_usable: formatBytes(r.netUsableBytes, u),
+    efficiency_pct: Math.round(r.efficiency * 1000) / 10,
+    dc_count: r.dcCount,
+    nodes_per_dc: r.nodesPerDc,
+  };
+}
+
+// Same EC scheme if it still fits at the new node count, otherwise the first scheme that does.
+function withNodes(input: CalculatorInput, nodes: number): CalculatorInput {
+  const fits = availableEcSchemes(input.policyType, nodes);
+  const keep = fits.length === 0 || fits.some((s) => s.k === input.ecK && s.m === input.ecM);
+  return keep ? { ...input, nodes } : { ...input, nodes, ecK: fits[0].k, ecM: fits[0].m };
+}
 
 function toolCalculateCapacity(args: Record<string, unknown>) {
   const input: CalculatorInput = {
@@ -141,48 +234,232 @@ function toolCalculateCapacity(args: Record<string, unknown>) {
     ecM: args.ecM != null ? Number(args.ecM) : undefined,
   };
 
-  const r = calculate(input);
+  if (!(input.policyType in POLICY_DC_COUNT)) throw new Error(`Unknown policyType: ${String(args.policyType)}`);
   const u = input.driveSizeUnit;
-
-  return {
+  const dcCount = POLICY_DC_COUNT[input.policyType] as Dc;
+  const base = {
     policy: POLICY_LABELS[input.policyType],
     hardware: {
       nodes: input.nodes,
       drives_per_node: input.drivesPerNode,
       drive_size: `${input.driveSize} ${u}`,
     },
-    result: {
-      raw: formatBytes(r.rawBytes, u),
-      after_policy: formatBytes(r.policyUsableBytes, u),
-      net_usable: formatBytes(r.netUsableBytes, u),
-      efficiency_pct: Math.round(r.efficiency * 1000) / 10,
-      dc_count: r.dcCount,
-      nodes_per_dc: r.nodesPerDc,
-    },
-    warnings: r.warnings,
   };
+
+  const uneven = unevenSplit(input.nodes, dcCount);
+  if (uneven) {
+    return {
+      valid: false,
+      ...base,
+      error: uneven.error,
+      suggestions: uneven.suggested_node_counts.map(({ nodes }) => {
+        const alt = withNodes(input, nodes);
+        const r = calculate(alt);
+        return {
+          nodes,
+          nodes_per_dc: nodes / dcCount,
+          ...(alt.ecK !== input.ecK || alt.ecM !== input.ecM ? { ec_scheme: `${alt.ecK}+${alt.ecM}` } : {}),
+          result: capacitySummary(r, u),
+          warnings: r.warnings,
+        };
+      }),
+    };
+  }
+
+  const r = calculate(input);
+  return { valid: true, ...base, result: capacitySummary(r, u), warnings: r.warnings };
 }
 
 function toolListPolicies(args: Record<string, unknown>) {
-  const dcCount = Number(args.dcCount) as 1 | 2 | 3;
+  const dcCount = Number(args.dcCount) as Dc;
+  if (![1, 2, 3, 4].includes(dcCount)) throw new Error("dcCount must be 1, 2, 3 or 4.");
   const nodes = Number(args.nodes ?? 100);
-  return availablePolicies(dcCount, nodes).map((p) => ({
-    type: p,
-    label: POLICY_LABELS[p],
-  }));
+  const uneven = unevenSplit(nodes, dcCount);
+  return {
+    dc_count: dcCount,
+    nodes,
+    ...(uneven ? { valid: false, ...uneven } : { valid: true, nodes_per_dc: nodes / dcCount }),
+    policies: availablePolicies(dcCount, nodes).map((p) => ({ type: p, label: POLICY_LABELS[p] })),
+  };
 }
 
 function toolListEcSchemes(args: Record<string, unknown>) {
   const policyType = args.policyType as PolicyType;
+  if (!(policyType in POLICY_DC_COUNT)) throw new Error(`Unknown policyType: ${String(args.policyType)}`);
   const nodes = Number(args.nodes);
-  return availableEcSchemes(policyType, nodes).map((s) => ({
-    scheme: s.label,
-    k: s.k,
-    m: s.m,
-    efficiency_pct: Math.round((s.k / (s.k + s.m)) * 1000) / 10,
-    min_nodes: s.k + s.m,
-    fault_tolerance: `any ${s.m} node failure${s.m !== 1 ? "s" : ""}`,
-  }));
+  const dcCount = POLICY_DC_COUNT[policyType] as Dc;
+  const uneven = unevenSplit(nodes, dcCount);
+  // Minimum total nodes, with the same count in every DC.
+  const minNodes = (k: number, m: number) =>
+    policyType === "EC_REPLICATED_2DC" ? 2 * (k + m) : isDistributedEc(policyType) ? dcCount * Math.ceil((k + m) / dcCount) : k + m;
+  return {
+    policy: POLICY_LABELS[policyType],
+    nodes,
+    ...(uneven ? { valid: false, ...uneven } : { valid: true, nodes_per_dc: nodes / dcCount }),
+    schemes: uneven
+      ? []
+      : availableEcSchemes(policyType, nodes).map((s) => ({
+          scheme: s.label,
+          k: s.k,
+          m: s.m,
+          // EC Replicated stores a full stripe in each DC, so it's half the k/(k+m) ratio.
+          efficiency_pct:
+            Math.round((s.k / (s.k + s.m)) * (policyType === "EC_REPLICATED_2DC" ? 0.5 : 1) * 1000) / 10,
+          min_nodes: minNodes(s.k, s.m),
+          fault_tolerance: `any ${s.m} node failure${s.m !== 1 ? "s" : ""}`,
+        })),
+  };
+}
+
+async function toolCalculateExpansion(args: Record<string, unknown>, origin: string) {
+  const n = (v: unknown) => (v != null && v !== "" ? Number(v) : undefined);
+  let plan: ExpansionPlan = { ...EMPTY_PLAN };
+
+  if (args.currentCode != null) {
+    const code = String(args.currentCode).replace(/\D/g, "").slice(0, 6);
+    if (code.length !== 6) return errContent("currentCode must be exactly 6 digits.");
+    const config = await prisma.config.findFirst({
+      where: { OR: [{ shareCode: code }, { editCode: code }] },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!config) return errContent("No saved sizing found with that code.");
+    const i = configToCalculatorInput(config);
+    plan = {
+      ...plan,
+      cNodes: i.nodes,
+      cDrives: i.drivesPerNode,
+      cSize: i.driveSize,
+      unit: i.driveSizeUnit,
+      policy: i.policyType,
+      ecK: i.ecK ?? 4,
+      ecM: i.ecM ?? 2,
+      rfCopies: i.rfCopies ?? 3,
+      rfDc1: i.rfCopiesDc1 ?? 2,
+      rfDc2: i.rfCopiesDc2 ?? 1,
+    };
+  } else {
+    const policy = args.policyType as PolicyType;
+    if (!(policy in POLICY_DC_COUNT)) return errContent("policyType is required (or pass currentCode).");
+    plan = {
+      ...plan,
+      cNodes: n(args.currentNodes) ?? 0,
+      cDrives: n(args.currentDrivesPerNode) ?? 0,
+      cSize: n(args.currentDriveSize) ?? 0,
+      unit: args.driveSizeUnit === "TiB" ? "TiB" : "TB",
+      policy,
+      ecK: n(args.ecK) ?? distributedPresets(policy)[0]?.k ?? 4,
+      ecM: n(args.ecM) ?? distributedPresets(policy)[0]?.m ?? 2,
+      rfCopies: n(args.rfCopies) ?? 3,
+      rfDc1: n(args.rfCopiesDc1) ?? 2,
+      rfDc2: n(args.rfCopiesDc2) ?? 1,
+    };
+  }
+  plan.dc = POLICY_DC_COUNT[plan.policy] as Dc;
+  plan.aNodes = n(args.addNodes) ?? 0;
+  plan.aDrives = n(args.addDrivesPerNode) ?? plan.cDrives;
+  plan.aSize = n(args.addDriveSize) ?? plan.cSize;
+  const nk = n(args.newEcK);
+  const nm = n(args.newEcM);
+  if (nk && nm) Object.assign(plan, { changeScheme: true, nEcK: nk, nEcM: nm });
+
+  const u = plan.unit;
+  const fmt = (b: number) => formatBytes(b, u);
+  const x = computeExpansion(plan);
+  const current = {
+    nodes: plan.cNodes,
+    drives_per_node: plan.cDrives,
+    drive_size: `${plan.cSize} ${u}`,
+    policy: POLICY_LABELS[plan.policy],
+    scheme: policyName(plan),
+  };
+  const adding = { nodes: plan.aNodes, drives_per_node: plan.aDrives, drive_size: `${plan.aSize} ${u}` };
+
+  if (!x.curOk) {
+    const uneven = unevenSplit(plan.cNodes, plan.dc);
+    return textContent({
+      valid: false,
+      error: uneven?.error ?? currentClusterIssue(plan) ?? "The current cluster needs nodes, drives per node, drive size and a supported policy/scheme.",
+      ...(uneven ? { suggested_current_node_counts: uneven.suggested_node_counts } : {}),
+      current,
+    });
+  }
+  if (!x.addOk) return errContent("addNodes, addDrivesPerNode and addDriveSize must all be positive.");
+
+  if (!x.totalSplitOk) {
+    const options = evenAddOptions(plan);
+    return textContent({
+      valid: false,
+      error:
+        `${x.totalNodes} nodes in total can't be split evenly across ${plan.dc} data centers; add the same number of nodes ` +
+        `to every DC. Add ${options.join(" or ")} nodes instead.`,
+      current,
+      adding,
+      suggestions: options.map((a) => {
+        const alt = computeExpansion({ ...plan, aNodes: a });
+        return {
+          add_nodes: a,
+          nodes_per_dc_added: a / plan.dc,
+          total_nodes: plan.cNodes + a,
+          net_usable_after: alt.after ? fmt(alt.after.net) : undefined,
+          gain: alt.after ? fmt(alt.gain) : undefined,
+        };
+      }),
+    });
+  }
+
+  const before = x.before!;
+  const after = x.after!;
+  // Notes are written for the web page; point at the tool's parameters instead of its switch.
+  const notes = x.notes.map((note) => note.text.replace(`Turn on "Change the EC scheme" to compare.`, "Pass newEcK/newEcM to compare."));
+  if (x.useNew && x.schemeGain > 1) {
+    notes.push(`Moving the whole cluster to ${x.nK}+${x.nM} adds ${fmt(x.schemeGain)} on top of the new hardware. Existing objects need re-protection (storage-policy migration) to realise this.`);
+  }
+  if (x.useNew && x.schemeGain < -1) {
+    notes.push(`${x.nK}+${x.nM} is less efficient than the current ${plan.ecK}+${plan.ecM} and costs ${fmt(-x.schemeGain)} of writable capacity.`);
+  }
+
+  return textContent({
+    valid: true,
+    current,
+    adding,
+    before: {
+      raw: fmt(before.rawBytes),
+      after_policy: fmt(before.policyUsableBytes),
+      net_usable: fmt(before.netUsableBytes),
+      efficiency_pct: Math.round(before.efficiency * 1000) / 10,
+    },
+    after: {
+      nodes: x.totalNodes,
+      dc_count: plan.dc,
+      nodes_per_dc: x.totalNodes / plan.dc,
+      scheme: policyName(plan, x.nK, x.nM),
+      raw: fmt(after.raw),
+      after_policy: fmt(after.policy),
+      net_usable: fmt(after.net),
+      efficiency_pct: Math.round(after.eff * 1000) / 10,
+    },
+    gain: {
+      net_usable: fmt(x.gain),
+      pct: before.netUsableBytes > 0 ? Math.round((x.gain / before.netUsableBytes) * 100) : null,
+    },
+    writable_capacity_sources: {
+      existing_nodes: fmt(x.existingNet),
+      new_nodes: fmt(x.addedNet),
+      ...(x.useNew ? { scheme_change: fmt(x.schemeGain) } : {}),
+    },
+    ...(x.isEc && x.suggested && !x.useNew
+      ? {
+          suggested_scheme: {
+            scheme: x.suggested.label,
+            efficiency_pct: Math.round((x.suggested.k / (x.suggested.k + x.suggested.m)) * 1000) / 10,
+            hint: "Pass newEcK/newEcM to compare moving the whole cluster to this scheme.",
+          },
+        }
+      : {}),
+    notes,
+    warnings: after.warnings,
+    url: `${origin}/expansion?${planToSearch(plan)}`,
+  });
 }
 
 async function toolGetSavedSizing(args: Record<string, unknown>) {
@@ -198,19 +475,19 @@ async function toolGetSavedSizing(args: Record<string, unknown>) {
   const input = configToCalculatorInput(config);
   const r = calculate(input);
   const u = input.driveSizeUnit;
+  const uneven = unevenSplit(input.nodes, r.dcCount as Dc);
 
   return textContent({
+    valid: !uneven,
+    ...(uneven ?? {}),
     hardware: {
       nodes: config.nodes,
       drives_per_node: config.drivesPerNode,
       drive_size: `${config.driveSize} ${config.driveSizeUnit}`,
     },
     policy: POLICY_LABELS[config.policyType as PolicyType],
-    result: {
-      raw: formatBytes(r.rawBytes, u),
-      net_usable: formatBytes(r.netUsableBytes, u),
-      efficiency_pct: Math.round(r.efficiency * 1000) / 10,
-    },
+    result: capacitySummary(r, u),
+    warnings: r.warnings,
     notes: config.notes ?? undefined,
     url: `https://configurator.storio.dev/c/${config.token}`,
   });
@@ -296,6 +573,8 @@ export async function POST(request: NextRequest) {
         result = textContent(toolListPolicies(args));
       } else if (name === "list_ec_schemes") {
         result = textContent(toolListEcSchemes(args));
+      } else if (name === "calculate_expansion") {
+        result = await toolCalculateExpansion(args, getBaseUrl(request));
       } else if (name === "get_saved_sizing") {
         result = await toolGetSavedSizing(args);
       } else {

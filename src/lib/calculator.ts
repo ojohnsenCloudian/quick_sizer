@@ -3,7 +3,12 @@ export type PolicyType =
   | "RF_2DC"
   | "EC_1DC"
   | "EC_REPLICATED_2DC"
-  | "EC_DISTRIBUTED_3DC";
+  | "EC_DISTRIBUTED_3DC"
+  | "EC_DISTRIBUTED_4DC";
+
+/** Number of data centers a cluster spans. */
+export type DcCount = 1 | 2 | 3 | 4;
+export const DC_COUNTS: DcCount[] = [1, 2, 3, 4];
 
 export type DriveSizeUnit = "TB" | "TiB";
 
@@ -13,6 +18,7 @@ export const POLICY_LABELS: Record<PolicyType, string> = {
   EC_1DC: "Erasure Coding — 1 Data Center",
   EC_REPLICATED_2DC: "EC Replicated — 2 Data Centers",
   EC_DISTRIBUTED_3DC: "EC Distributed — 3 Data Centers",
+  EC_DISTRIBUTED_4DC: "EC Distributed — 4 Data Centers",
 };
 
 export const POLICY_DC_COUNT: Record<PolicyType, number> = {
@@ -21,6 +27,7 @@ export const POLICY_DC_COUNT: Record<PolicyType, number> = {
   EC_1DC: 1,
   EC_REPLICATED_2DC: 2,
   EC_DISTRIBUTED_3DC: 3,
+  EC_DISTRIBUTED_4DC: 4,
 };
 
 export const POLICY_LABELS_SHORT: Record<PolicyType, string> = {
@@ -29,12 +36,14 @@ export const POLICY_LABELS_SHORT: Record<PolicyType, string> = {
   EC_1DC: "Erasure Coding",
   EC_REPLICATED_2DC: "EC Replicated",
   EC_DISTRIBUTED_3DC: "EC Distributed",
+  EC_DISTRIBUTED_4DC: "EC Distributed",
 };
 
-export const DC_POLICIES: Record<1 | 2 | 3, PolicyType[]> = {
+export const DC_POLICIES: Record<DcCount, PolicyType[]> = {
   1: ["RF_1DC", "EC_1DC"],
   2: ["RF_2DC", "EC_REPLICATED_2DC"],
   3: ["EC_DISTRIBUTED_3DC"],
+  4: ["EC_DISTRIBUTED_4DC"],
 };
 
 export const POLICY_MIN_NODES: Record<PolicyType, number> = {
@@ -42,11 +51,54 @@ export const POLICY_MIN_NODES: Record<PolicyType, number> = {
   RF_2DC: 3,
   EC_1DC: 5,
   EC_REPLICATED_2DC: 10,
-  EC_DISTRIBUTED_3DC: 6,
+  EC_DISTRIBUTED_3DC: 6, // 2 per DC, the smallest layout a custom scheme (e.g. 3+3) can use
+  EC_DISTRIBUTED_4DC: 8, // 2 per DC, e.g. a custom 5+3 or 4+4
 };
 
-export function availablePolicies(dcCount: 1 | 2 | 3, nodes: number): PolicyType[] {
+/** Distributed EC spreads one stripe across every DC; true for the 3- and 4-DC policies. */
+export function isDistributedEc(policy: PolicyType): boolean {
+  return policy === "EC_DISTRIBUTED_3DC" || policy === "EC_DISTRIBUTED_4DC";
+}
+
+// Every data center must hold the same number of nodes.
+export function splitsEvenly(nodes: number, dcCount: number): boolean {
+  return dcCount <= 1 || nodes % dcCount === 0;
+}
+
+/**
+ * Nearest valid node counts for a multi-DC topology when `nodes` doesn't split
+ * evenly: the multiple of dcCount just below (if any policy still fits there)
+ * and just above. Empty when the count is already valid.
+ */
+export function evenNodeOptions(nodes: number, dcCount: DcCount): number[] {
+  if (nodes <= 0 || splitsEvenly(nodes, dcCount)) return [];
+  const minForDc = Math.min(...DC_POLICIES[dcCount].map((p) => POLICY_MIN_NODES[p]));
+  const down = Math.floor(nodes / dcCount) * dcCount;
+  const up = Math.max(Math.ceil(nodes / dcCount), Math.ceil(minForDc / dcCount)) * dcCount;
+  return down >= minForDc && down !== up ? [down, up] : [up];
+}
+
+export function unevenSplitMessage(nodes: number, dcCount: DcCount): string {
+  const opts = evenNodeOptions(nodes, dcCount).map((n) => `${n} (${n / dcCount} per DC)`);
+  return `${nodes} nodes can't be split evenly across ${dcCount} data centers; every DC needs the same number of nodes. Use ${opts.join(" or ")} nodes instead.`;
+}
+
+export function availablePolicies(dcCount: DcCount, nodes: number): PolicyType[] {
+  if (!splitsEvenly(nodes, dcCount)) return [];
   return DC_POLICIES[dcCount].filter((p) => nodes >= POLICY_MIN_NODES[p]);
+}
+
+export function isEcPolicy(policy: PolicyType): boolean {
+  return policy !== "RF_1DC" && policy !== "RF_2DC";
+}
+
+// Compact policy label, e.g. "Erasure Coding 6+2", "RF3", "RF 2+1".
+export function policyShortName(input: CalculatorInput): string {
+  if (isEcPolicy(input.policyType)) {
+    return `${POLICY_LABELS_SHORT[input.policyType]} ${input.ecK}+${input.ecM}`;
+  }
+  if (input.policyType === "RF_1DC") return `RF${input.rfCopies ?? 3}`;
+  return `RF ${input.rfCopiesDc1 ?? 2}+${input.rfCopiesDc2 ?? 1}`;
 }
 
 export interface ECScheme {
@@ -77,14 +129,27 @@ export const EC_PRESETS: ECScheme[] = [
   { k: 12, m: 4, label: "12+4" },
 ];
 
-// For distributed EC across 3 DCs, Cloudian HyperStore requires:
-//   - (k + m) divisible by 3 for even fragment distribution across DCs
-//   - k < 2m (losing one DC's fragments stays below parity count m)
-// Only 5+4 and 7+5 satisfy both constraints from the standard preset list.
+// For distributed EC across N DCs (N = 3 or 4), Cloudian HyperStore requires:
+//   - (k + m) divisible by N for even fragment distribution across DCs
+//   - one DC's share (k+m)/N stays below the parity count m, so a full DC outage
+//     still leaves at least one more failure of headroom (3 DCs: k < 2m; 4 DCs: k < 3m)
+// From the standard preset list that leaves 5+4 and 7+5 for 3 DCs, 8+4 and 7+5 for 4 DCs.
 export const EC_DISTRIBUTED_PRESETS: ECScheme[] = [
   { k: 5, m: 4, label: "5+4" },
   { k: 7, m: 5, label: "7+5" },
 ];
+
+export const EC_DISTRIBUTED_4DC_PRESETS: ECScheme[] = [
+  { k: 8, m: 4, label: "8+4" },
+  { k: 7, m: 5, label: "7+5" },
+];
+
+/** Preset schemes valid for a distributed EC policy (empty for other policies). */
+export function distributedPresets(policy: PolicyType): ECScheme[] {
+  if (policy === "EC_DISTRIBUTED_3DC") return EC_DISTRIBUTED_PRESETS;
+  if (policy === "EC_DISTRIBUTED_4DC") return EC_DISTRIBUTED_4DC_PRESETS;
+  return [];
+}
 
 /**
  * Returns the EC presets that are both policy-appropriate and feasible for the
@@ -93,6 +158,7 @@ export const EC_DISTRIBUTED_PRESETS: ECScheme[] = [
  * EC_1DC:           k+m ≤ nodes (every fragment on a different node)
  * EC_REPLICATED_2DC: k+m ≤ floor(nodes/2) (full stripe in each of 2 DCs)
  * EC_DISTRIBUTED_3DC: only 5+4 and 7+5 (Cloudian spec); ceil((k+m)/3) ≤ floor(nodes/3)
+ * EC_DISTRIBUTED_4DC: only 8+4 and 7+5; ceil((k+m)/4) ≤ floor(nodes/4)
  */
 export function availableEcSchemes(policyType: PolicyType, nodes: number): ECScheme[] {
   switch (policyType) {
@@ -104,10 +170,12 @@ export function availableEcSchemes(policyType: PolicyType, nodes: number): ECSch
       return EC_PRESETS.filter((s) => s.k + s.m <= nodesPerDc);
     }
 
-    case "EC_DISTRIBUTED_3DC": {
-      const nodesPerDc = Math.floor(nodes / 3);
-      return EC_DISTRIBUTED_PRESETS.filter(
-        (s) => Math.ceil((s.k + s.m) / 3) <= nodesPerDc
+    case "EC_DISTRIBUTED_3DC":
+    case "EC_DISTRIBUTED_4DC": {
+      const dcs = POLICY_DC_COUNT[policyType];
+      const nodesPerDc = Math.floor(nodes / dcs);
+      return distributedPresets(policyType).filter(
+        (s) => Math.ceil((s.k + s.m) / dcs) <= nodesPerDc
       );
     }
 
@@ -136,7 +204,7 @@ export interface CalculatorInput {
   // RF_2DC
   rfCopiesDc1?: number;
   rfCopiesDc2?: number;
-  // EC_1DC, EC_REPLICATED_2DC, EC_DISTRIBUTED_3DC
+  // EC_1DC, EC_REPLICATED_2DC, EC_DISTRIBUTED_3DC, EC_DISTRIBUTED_4DC
   ecK?: number;
   ecM?: number;
 }
@@ -210,10 +278,12 @@ export function calculate(input: CalculatorInput): CalculationResult {
       }
       break;
     }
-    case "EC_DISTRIBUTED_3DC": {
-      const k = input.ecK ?? 5;
-      const m = input.ecM ?? 4;
-      const fragmentsPerDc = Math.ceil((k + m) / 3);
+    case "EC_DISTRIBUTED_3DC":
+    case "EC_DISTRIBUTED_4DC": {
+      const [dk, dm] = policyType === "EC_DISTRIBUTED_4DC" ? [8, 4] : [5, 4];
+      const k = input.ecK ?? dk;
+      const m = input.ecM ?? dm;
+      const fragmentsPerDc = Math.ceil((k + m) / dcCount);
       minNodesPerDc = fragmentsPerDc;
       efficiency = k + m > 0 ? k / (k + m) : 0;
       if (k < EC_MIN_K || m < EC_MIN_M) {
@@ -223,17 +293,15 @@ export function calculate(input: CalculatorInput): CalculationResult {
       }
       if (fragmentsPerDc > m) {
         warnings.push(
-          `With ${k}+${m} spread across 3 DCs, one DC can hold up to ${fragmentsPerDc} fragments, which exceeds the parity count (m=${m}). A single DC outage could make data unreadable.`
+          `With ${k}+${m} spread across ${dcCount} DCs, one DC can hold up to ${fragmentsPerDc} fragments, which exceeds the parity count (m=${m}). A single DC outage could make data unreadable.`
         );
       }
       break;
     }
   }
 
-  if (!Number.isInteger(nodesPerDc)) {
-    warnings.push(
-      `${nodes} nodes does not divide evenly across ${dcCount} data centers; assuming an uneven split (≈${nodesPerDc.toFixed(1)} nodes/DC). Consider a node count divisible by ${dcCount}.`
-    );
+  if (!splitsEvenly(nodes, dcCount)) {
+    warnings.push(`Invalid topology: ${unevenSplitMessage(nodes, dcCount as DcCount)}`);
   }
 
   if (nodesPerDcFloor < minNodesPerDc) {

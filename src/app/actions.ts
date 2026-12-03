@@ -99,6 +99,28 @@ export async function findConfigByCode(code: string) {
   return { ok: true as const, token: config.token };
 }
 
+// Read-only lookup used by the expansion calculator to start from a saved sizing.
+// Either the share code or the edit code works; only the hardware and policy are returned.
+export async function loadConfigByCode(code: string) {
+  const parsedCode = accessCodeSchema.safeParse(code);
+  if (!parsedCode.success) {
+    return { ok: false as const, error: "Code must be 6 digits" };
+  }
+
+  const config = await prisma.config.findFirst({
+    where: {
+      OR: [{ shareCode: parsedCode.data }, { editCode: parsedCode.data }],
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (!config) {
+    return { ok: false as const, error: "No configuration found with that code." };
+  }
+
+  return { ok: true as const, input: configToCalculatorInput(config) };
+}
+
 export async function updateConfig(token: string, editCode: string, input: ConfigInput) {
   const parsedCode = accessCodeSchema.safeParse(editCode);
   if (!parsedCode.success) {

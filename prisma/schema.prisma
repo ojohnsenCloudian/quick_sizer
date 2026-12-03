@@ -31,7 +31,7 @@ model Config {
   drivesPerNode Int
   driveSize     Float
   driveSizeUnit String // "TB" | "TiB"
-  policyType    String // "RF_1DC" | "RF_2DC" | "EC_1DC" | "EC_REPLICATED_2DC" | "EC_DISTRIBUTED_3DC"
+  policyType    String // "RF_1DC" | "RF_2DC" | "EC_1DC" | "EC_REPLICATED_2DC" | "EC_DISTRIBUTED_3DC" | "EC_DISTRIBUTED_4DC"
   rfCopiesDc1   Int? // RF_1DC: total copies. RF_2DC: copies in DC1
   rfCopiesDc2   Int? // RF_2DC only: copies in DC2
   ecK           Int?

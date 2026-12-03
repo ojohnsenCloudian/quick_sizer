@@ -6,6 +6,7 @@ export const policyTypeSchema = z.enum([
   "EC_1DC",
   "EC_REPLICATED_2DC",
   "EC_DISTRIBUTED_3DC",
+  "EC_DISTRIBUTED_4DC",
 ]);
 
 export const driveSizeUnitSchema = z.enum(["TB", "TiB"]);

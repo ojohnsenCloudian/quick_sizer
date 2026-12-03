@@ -134,3 +134,7 @@
     @apply font-sans;
   }
 }
+/* Graphite charts (src/components/charts) — respect reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .graphite-chart * { transition: none !important; animation: none !important; }
+}

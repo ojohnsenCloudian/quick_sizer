@@ -1,164 +1,105 @@
 "use client";
 
 import { useState } from "react";
-import { GaugeIcon, HardDriveIcon, ShieldHalfIcon, DropletsIcon } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
+import { GaugeIcon } from "lucide-react";
+import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
+import { InfoButton, Segmented, TipBox, WarningBox } from "@/components/sizer-ui";
 import {
   formatBytes,
-  STOPWRITE_THRESHOLD_PCT,
-  POLICY_LABELS,
+  isEcPolicy,
+  policyShortName,
   type CalculationResult,
+  type CalculatorInput,
   type DriveSizeUnit,
 } from "@/lib/calculator";
 
+const UNITS = ["TB", "TiB"] as const;
+
 export function ResultsPanel({
   result,
-  defaultUnit,
+  input,
+  displayUnit: controlledUnit,
+  onDisplayUnitChange,
+  emptyHint = "Enter your hardware to see a live estimate.",
+  footer,
 }: {
   result: CalculationResult | null;
-  defaultUnit?: DriveSizeUnit;
+  input: CalculatorInput;
+  displayUnit?: DriveSizeUnit;
+  onDisplayUnitChange?: (u: DriveSizeUnit) => void;
+  emptyHint?: string;
+  footer?: React.ReactNode;
 }) {
-  const [displayUnit, setDisplayUnit] = useState<DriveSizeUnit>(defaultUnit ?? "TB");
-
-  if (!result) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <GaugeIcon className="size-4.5 text-muted-foreground" />
-            Net Available Storage
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <div className="mb-4 flex size-16 items-center justify-center rounded-full bg-muted/50">
-              <GaugeIcon className="size-7 text-muted-foreground/40" />
-            </div>
-            <p className="text-sm font-medium text-muted-foreground">No results yet</p>
-            <p className="mt-1 text-xs text-muted-foreground/70">
-              Fill in your configuration and click <span className="font-medium text-foreground">Calculate</span> to see results.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const efficiencyPct = (result.efficiency * 100).toFixed(1);
+  const [localUnit, setLocalUnit] = useState<DriveSizeUnit>(input.driveSizeUnit);
+  const [showStopTip, setShowStopTip] = useState(false);
+  const unit = controlledUnit ?? localUnit;
+  const setUnit = onDisplayUnitChange ?? setLocalUnit;
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <GaugeIcon className="size-4.5 text-muted-foreground" />
-              Net Available Storage
-            </CardTitle>
-            <CardDescription className="mt-0.5">
-              {result.dcCount} DC
-              {result.dcCount > 1 ? "s" : ""} — ~
-              {result.nodesPerDc % 1 === 0
-                ? result.nodesPerDc
-                : result.nodesPerDc.toFixed(1)}{" "}
-              nodes/DC
-            </CardDescription>
-          </div>
-          <Select value={displayUnit} onValueChange={(v) => setDisplayUnit(v as DriveSizeUnit)}>
-            <SelectTrigger className="h-7 w-[78px] text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="TB">TB</SelectItem>
-              <SelectItem value="TiB">TiB</SelectItem>
-            </SelectContent>
-          </Select>
+    <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+      <div className="flex items-center justify-between px-5 pt-4">
+        <div className="flex items-center gap-2 font-semibold">
+          <GaugeIcon className="size-4 text-muted-foreground" />
+          Net usable capacity
         </div>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        <div className="rounded-xl border border-brand/30 bg-brand/10 p-5">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <DropletsIcon className="size-3.5" />
-            Net usable (writable) capacity
-          </div>
-          <div className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
-            {formatBytes(result.netUsableBytes, displayUnit)}
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            at {(STOPWRITE_THRESHOLD_PCT * 100).toFixed(0)}% stop-write threshold
-          </div>
-        </div>
+        <Segmented options={UNITS} value={unit} onChange={setUnit} buttonClassName="h-6" />
+      </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <div className="text-xs text-muted-foreground">Raw capacity</div>
-            <div className="text-xl font-semibold">
-              {formatBytes(result.rawBytes, displayUnit)}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs text-muted-foreground">RF/EC efficiency</div>
-            <div className="text-xl font-semibold">{efficiencyPct}%</div>
-          </div>
+      {!result ? (
+        <div className="flex flex-col gap-3.5 px-5 pb-6 pt-7">
+          <div className="text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-border tabular-nums">— {unit}</div>
+          <div className="h-2.5 rounded-full bg-[repeating-linear-gradient(90deg,var(--muted)_0_8px,oklch(0.93_0.006_255)_8px_16px)]" />
+          <p className="text-[13px] text-muted-foreground">{emptyHint}</p>
         </div>
-
-        <div className="space-y-2.5 rounded-lg border border-border/70 bg-muted/30 p-3.5 text-sm">
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <HardDriveIcon className="size-3.5" />
-              Raw
-            </span>
-            <span className="font-medium">{formatBytes(result.rawBytes, displayUnit)}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <ShieldHalfIcon className="size-3.5" />
-              After RF/EC
-            </span>
-            <span className="font-medium">
-              {formatBytes(result.policyUsableBytes, displayUnit)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between border-t border-border/70 pt-2.5 font-semibold">
-            <span className="flex items-center gap-1.5">
-              <DropletsIcon className="size-3.5" />
-              Net usable (writable)
-            </span>
-            <span>{formatBytes(result.netUsableBytes, displayUnit)}</span>
-          </div>
-        </div>
-
-        {result.warnings.length > 0 && (
-          <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-            {result.warnings.map((w, i) => (
-              <div key={i} className="flex gap-2 text-sm text-destructive">
-                <Badge variant="destructive" className="shrink-0">
-                  Warning
-                </Badge>
-                <span>{w}</span>
+      ) : (
+        <>
+          <div className="flex flex-col gap-3.5 px-5 pt-5">
+            <div>
+              <div className="text-[40px] font-semibold leading-[44px] tracking-[-0.03em] tabular-nums">
+                {formatBytes(result.netUsableBytes, unit)}
               </div>
-            ))}
+              <div className="mt-1 text-[13px] text-muted-foreground">
+                writable, at the 90% stop-write threshold{" "}
+                <InfoButton label="About the stop-write threshold" onClick={() => setShowStopTip((v) => !v)} />
+              </div>
+            </div>
+            {showStopTip && (
+              <TipBox>
+                HyperStore stops accepting writes to a disk once it is 90% full, to leave room for repairs and
+                rebalancing. Only capacity below that line counts as writable.
+              </TipBox>
+            )}
+            <CapacityBreakdown result={result} unit={unit} isEc={isEcPolicy(input.policyType)} />
+            <CapacityStepsBar result={result} unit={unit} />
+            <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/60 px-3.5 py-3 text-xs text-muted-foreground">
+              <div>
+                <div>Policy</div>
+                <div className="mt-0.5 text-[13px] font-semibold text-foreground">{policyShortName(input)}</div>
+              </div>
+              <div>
+                <div>Efficiency</div>
+                <div className="mt-0.5 text-[13px] font-semibold text-foreground tabular-nums">
+                  {(result.efficiency * 100).toFixed(1)}%
+                </div>
+              </div>
+              <div>
+                <div>Topology</div>
+                <div className="mt-0.5 text-[13px] font-semibold text-foreground">
+                  {result.dcCount} DC · {result.nodesPerDc % 1 === 0 ? result.nodesPerDc : result.nodesPerDc.toFixed(1)} nodes/DC
+                </div>
+              </div>
+            </div>
+            {result.warnings.length > 0 && (
+              <div className="flex flex-col gap-2">
+                {result.warnings.map((w) => (
+                  <WarningBox key={w}>{w}</WarningBox>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-      </CardContent>
-    </Card>
+          {footer ? <div className="flex flex-col gap-2 px-5 pb-5 pt-4">{footer}</div> : <div className="h-5" />}
+        </>
+      )}
+    </div>
   );
-}
-
-export function policyLabel(policy: keyof typeof POLICY_LABELS) {
-  return POLICY_LABELS[policy];
 }
