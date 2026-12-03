@@ -88,6 +88,16 @@ export function availablePolicies(dcCount: DcCount, nodes: number): PolicyType[]
   return DC_POLICIES[dcCount].filter((p) => nodes >= POLICY_MIN_NODES[p]);
 }
 
+/**
+ * Two-site replication with the same nodes in each DC: each site holds half the raw space,
+ * and the site storing more copies fills first. Usable = raw / (2 × the larger copy count).
+ * 2+1 → 25%, 1+1 → 50%, 2+2 → 25%.
+ */
+export function rf2dcEfficiency(c1: number, c2: number): number {
+  const hi = Math.max(c1, c2);
+  return hi > 0 ? 1 / (2 * hi) : 0;
+}
+
 export function isEcPolicy(policy: PolicyType): boolean {
   return policy !== "RF_1DC" && policy !== "RF_2DC";
 }
@@ -249,8 +259,17 @@ export function calculate(input: CalculatorInput): CalculationResult {
       const c1 = input.rfCopiesDc1 ?? 2;
       const c2 = input.rfCopiesDc2 ?? 1;
       minNodesPerDc = Math.max(c1, c2);
-      const total = c1 + c2;
-      efficiency = total > 0 ? 1 / total : 0;
+      efficiency = rf2dcEfficiency(c1, c2);
+      if (c1 > 0 && c2 > 0 && c1 !== c2) {
+        const [heavy, light] = c1 > c2 ? [1, 2] : [2, 1];
+        const [hi, lo] = [Math.max(c1, c2), Math.min(c1, c2)];
+        const unusedPct = Math.round((1 - lo / hi) * 100);
+        warnings.push(
+          `With a ${c1}+${c2} split and the same nodes in both data centers, DC${heavy} (${hi} copies) fills first. ` +
+            `DC${light} only ever uses ${100 - unusedPct}% of its space, so ${unusedPct}% of its raw capacity stays unused. ` +
+            `A balanced split (e.g. ${lo}+${lo} or ${hi}+${hi}) uses both sites fully.`
+        );
+      }
       break;
     }
     case "EC_1DC": {
@@ -285,7 +304,16 @@ export function calculate(input: CalculatorInput): CalculationResult {
       const m = input.ecM ?? dm;
       const fragmentsPerDc = Math.ceil((k + m) / dcCount);
       minNodesPerDc = fragmentsPerDc;
-      efficiency = k + m > 0 ? k / (k + m) : 0;
+      // Every DC has the same raw space, so the DC holding the most fragments fills first.
+      // When k+m divides evenly this is simply k/(k+m).
+      efficiency = k + m > 0 ? k / (dcCount * fragmentsPerDc) : 0;
+      if ((k + m) % dcCount !== 0) {
+        warnings.push(
+          `${k}+${m} = ${k + m} fragments don't divide evenly across ${dcCount} DCs. The DCs holding ${fragmentsPerDc} fragments fill first, ` +
+            `so usable capacity is ${Math.round((k / (dcCount * fragmentsPerDc)) * 100)}% rather than ${Math.round((k / (k + m)) * 100)}%. ` +
+            `Pick a scheme where k+m is a multiple of ${dcCount}.`
+        );
+      }
       if (k < EC_MIN_K || m < EC_MIN_M) {
         warnings.push(
           `${k}+${m} is below the minimum supported EC scheme (${EC_MIN_K}+${EC_MIN_M}).`

@@ -68,7 +68,7 @@ const TOOLS: {
       prompt: "What policies are available for 2 DCs and 12 nodes?",
       args: "dcCount=2, nodes=12",
       answer:
-        "12 nodes split evenly, 6 per DC. Two options: Replication across both sites (e.g. 2+1 copies, 33% usable) and EC Replicated (a full stripe in each DC; 3+2 or 4+2 fit with 6 nodes per site, up to 33% usable).",
+        "12 nodes split evenly, 6 per DC. Two options: Replication across both sites (1+1 copies, 50% usable; 2+1 gives 25% because the 2-copy site fills first) and EC Replicated (a full stripe in each DC; 3+2 or 4+2 fit with 6 nodes per site, up to 33% usable).",
     },
   },
   {

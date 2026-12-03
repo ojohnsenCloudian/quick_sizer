@@ -30,6 +30,7 @@ import {
   POLICY_LABELS_SHORT,
   POLICY_MIN_NODES,
   POLICY_DC_COUNT,
+  rf2dcEfficiency,
   distributedPresets,
   isDistributedEc,
   type CalculatorInput,
@@ -268,7 +269,8 @@ export function CalculatorForm({
     if (!evenSplit) return `Needs an even split across ${dcCount} DCs`;
     const min = POLICY_MIN_NODES[p];
     if (input.nodes < min) return `Needs ≥ ${min} nodes · you have ${input.nodes}`;
-    if (p === "RF_1DC" || p === "RF_2DC") return "33% usable at RF3";
+    if (p === "RF_1DC") return "33% usable at RF3";
+    if (p === "RF_2DC") return "25% usable at 2+1 · 50% at 1+1";
     // Efficiency range across the preset schemes this policy offers.
     const presets = isDistributedEc(p) ? distributedPresets(p) : EC_PRESETS;
     const effs = presets.map((s) => (efficiency(s) * 100) / (p === "EC_REPLICATED_2DC" ? 2 : 1));
@@ -497,7 +499,7 @@ export function CalculatorForm({
             <p className="mb-3 text-[13px] text-muted-foreground">
               {(input.rfCopiesDc1 ?? 2) + (input.rfCopiesDc2 ?? 1)} copies in total
               {large
-                ? ` · ${Math.round(100 / Math.max(1, (input.rfCopiesDc1 ?? 2) + (input.rfCopiesDc2 ?? 1)))}% usable`
+                ? ` · ${Math.round(100 * rf2dcEfficiency(input.rfCopiesDc1 ?? 2, input.rfCopiesDc2 ?? 1))}% usable`
                 : ", split across 2 data centers."}
             </p>
           </div>
