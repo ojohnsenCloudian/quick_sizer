@@ -14,9 +14,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WarningBox } from "@/components/sizer-ui";
+import { hardwareModel, type DriveMedia as DriveType, type FormFactor, type HardwareId } from "@/lib/hardware";
 
-type DriveType = "hdd" | "flash";
-type FormFactor = "1u" | "2u" | "4u";
 
 interface SpecConfig {
   cpu: string;
@@ -31,12 +30,17 @@ interface SpecConfig {
   maxBandwidth: string;
   powerSupply: string;
   perNodeNote?: string;
-  // Data drives per node and orderable drive sizes (TB), used to prefill the sizer.
-  drivesPerNode: number;
+  // Orderable data-drive counts per node and drive sizes (TB), used to prefill the sizer.
+  driveCounts: number[];
+  nodesPerChassis: number;
   sizeOptions: number[];
 }
 
-const HDD_SIZES = [16, 18, 20, 22, 24];
+// Drive counts and sizes come from the shared catalog the capacity planner also uses.
+const layout = (id: HardwareId) => {
+  const m = hardwareModel(id)!;
+  return { driveCounts: m.driveCounts, sizeOptions: m.sizeOptions, nodesPerChassis: m.nodesPerChassis };
+};
 
 const SPECS: Partial<Record<`${DriveType}-${FormFactor}`, SpecConfig>> = {
   "flash-1u": {
@@ -51,8 +55,7 @@ const SPECS: Partial<Record<`${DriveType}-${FormFactor}`, SpecConfig>> = {
     baseNic: "2× 25 GbE on-board",
     maxBandwidth: "Up to 400 Gb (800 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated",
-    drivesPerNode: 10,
-    sizeOptions: [7.86, 15.36, 30.72],
+    ...layout("flash-1u"),
   },
   "flash-2u": {
     cpu: "1× AMD EPYC 9554P",
@@ -66,8 +69,7 @@ const SPECS: Partial<Record<`${DriveType}-${FormFactor}`, SpecConfig>> = {
     baseNic: "2× 10 GbE on-board",
     maxBandwidth: "Up to 200 Gb (400 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated",
-    drivesPerNode: 22,
-    sizeOptions: [7.68, 15.36, 30.72],
+    ...layout("flash-2u"),
   },
   "hdd-1u": {
     cpu: "2× Intel Xeon Gold 5318Y",
@@ -81,8 +83,7 @@ const SPECS: Partial<Record<`${DriveType}-${FormFactor}`, SpecConfig>> = {
     baseNic: "2× 10 GbE on-board",
     maxBandwidth: "Up to 200 Gb (400 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated",
-    drivesPerNode: 12,
-    sizeOptions: HDD_SIZES,
+    ...layout("hdd-1u"),
   },
   "hdd-2u": {
     cpu: "1× Intel Xeon Gold 6430",
@@ -96,24 +97,22 @@ const SPECS: Partial<Record<`${DriveType}-${FormFactor}`, SpecConfig>> = {
     baseNic: "2× 10 GbE on-board",
     maxBandwidth: "Up to 200 Gb (400 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated",
-    drivesPerNode: 24,
-    sizeOptions: HDD_SIZES,
+    ...layout("hdd-2u"),
   },
   "hdd-4u": {
     cpu: "2× Intel Xeon Gold 5318Y",
     totalCores: "2 sockets × 24C / 48T @ 2.1 GHz — 36 MB L3 cache each",
     memory: "512 GB per node (1,024 GB total per chassis)",
-    dataDriveCount: "30–45× SAS HDD",
-    dataDrives: "30–45× 3.5\" SAS HDD per node",
+    dataDriveCount: "30 or 45× SAS HDD",
+    dataDrives: "30 or 45× 3.5\" SAS HDD per node (60 or 90 per chassis)",
     driveSizes: "16 TB / 18 TB / 20 TB / 22 TB / 24 TB",
     metadataDrives: "2× U.2 7mm NVMe SSD — 1.92 TB to 15.36 TB (per node)",
     bootStorage: "2× 480 GB M.2 PCIe 4.0 (mirrored)",
     baseNic: "2× 10 GbE on-board",
     maxBandwidth: "Up to 200 Gb (400 Gb with LACP)",
     powerSupply: "2× redundant — Titanium rated (shared across both nodes)",
-    perNodeNote: "4U chassis contains 2 independent nodes. All specs shown per node unless noted.",
-    drivesPerNode: 45,
-    sizeOptions: HDD_SIZES,
+    perNodeNote: "4U chassis contains 2 independent nodes with 30 or 45 data drives each (60 or 90 per chassis). All specs shown per node unless noted.",
+    ...layout("hdd-4u"),
   },
 };
 
@@ -147,20 +146,26 @@ export default function HardwareSpecPage() {
   const [driveType, setDriveType] = useState<DriveType>("hdd");
   const [formFactor, setFormFactor] = useState<FormFactor>("1u");
   const [sizeChoice, setSizeChoice] = useState(16);
+  const [drivesChoice, setDrivesChoice] = useState(0);
   const [nodes, setNodes] = useState(6);
 
   const spec = SPECS[`${driveType}-${formFactor}`] ?? SPECS["hdd-1u"]!;
   const size = spec.sizeOptions.includes(sizeChoice) ? sizeChoice : spec.sizeOptions[0];
-  const rawTb = nodes * spec.drivesPerNode * size;
+  // Default to the fullest layout (45 drives for 4U) unless the user picked another count.
+  const drives = spec.driveCounts.includes(drivesChoice) ? drivesChoice : spec.driveCounts[spec.driveCounts.length - 1];
+  const perChassis = spec.nodesPerChassis;
+  const rawTb = nodes * drives * size;
   const nodeHint =
-    nodes < 3
+    nodes % perChassis !== 0
+      ? `A 4U chassis holds ${perChassis} nodes; use an even node count`
+      : nodes < 3
       ? "Below the 3-node minimum for replication"
       : nodes < 5
         ? "Replication only; erasure coding needs 5+"
         : nodes < 6
           ? "Erasure coding possible (e.g. 3+2)"
           : "Erasure coding recommended at this size";
-  const sizerHref = `/new?nodes=${nodes}&drives=${spec.drivesPerNode}&size=${size}`;
+  const sizerHref = `/new?nodes=${nodes}&drives=${drives}&size=${size}`;
 
   const groups = [
     {
@@ -234,6 +239,8 @@ export default function HardwareSpecPage() {
                         onClick={() => {
                           setDriveType(t);
                           setFormFactor(f);
+                          // Multi-node chassis ship whole: round up to a full chassis.
+                          setNodes((n) => Math.ceil(n / sp.nodesPerChassis) * sp.nodesPerChassis);
                         }}
                         className={cn(
                           "flex min-w-0 flex-col gap-1 rounded-xl border-[1.5px] px-3.5 py-3 text-left transition-colors",
@@ -351,6 +358,29 @@ export default function HardwareSpecPage() {
             <div className="font-semibold">2 · Size this node</div>
             <div className="text-[13px] text-muted-foreground">Pick a drive size and node count; we&apos;ll prefill the sizer.</div>
           </div>
+          {spec.driveCounts.length > 1 && (
+            <div className="flex flex-col gap-2">
+              <span className="text-[13px] font-medium">Data drives per node</span>
+              <div className="flex flex-wrap gap-1.5">
+                {spec.driveCounts.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={drives === v}
+                    onClick={() => setDrivesChoice(v)}
+                    className={cn(
+                      "h-8 whitespace-nowrap rounded-full border-[1.5px] px-3 text-[13px] font-semibold tabular-nums transition-colors",
+                      drives === v
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card hover:border-primary/40"
+                    )}
+                  >
+                    {v} drives{perChassis > 1 && <span className="font-normal opacity-75"> · {v * perChassis}/chassis</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-medium">Data drive size</span>
             <div className="flex flex-wrap gap-1.5">
@@ -380,7 +410,7 @@ export default function HardwareSpecPage() {
               <button
                 type="button"
                 aria-label="Fewer nodes"
-                onClick={() => setNodes((n) => Math.max(1, n - 1))}
+                onClick={() => setNodes((n) => Math.max(perChassis, Math.ceil(n / perChassis) * perChassis - perChassis))}
                 className="flex size-10 items-center justify-center rounded-[10px] border border-border bg-card hover:bg-muted"
               >
                 <MinusIcon className="size-4" />
@@ -396,7 +426,7 @@ export default function HardwareSpecPage() {
               <button
                 type="button"
                 aria-label="More nodes"
-                onClick={() => setNodes((n) => n + 1)}
+                onClick={() => setNodes((n) => Math.floor(n / perChassis) * perChassis + perChassis)}
                 className="flex size-10 items-center justify-center rounded-[10px] border border-border bg-card hover:bg-muted"
               >
                 <PlusIcon className="size-4" />
@@ -408,7 +438,8 @@ export default function HardwareSpecPage() {
             <div className="text-xs text-muted-foreground">Raw capacity</div>
             <div className="text-2xl font-semibold tracking-[-0.02em] tabular-nums">{formatTb(rawTb)}</div>
             <div className="text-xs text-muted-foreground">
-              {nodes} × {spec.drivesPerNode} drives × {size} TB{formFactor === "4u" ? " (45 drives/node)" : ""}
+              {nodes} nodes × {drives} drives × {size} TB
+              {perChassis > 1 && nodes % perChassis === 0 && ` · ${nodes / perChassis} chassis`}
             </div>
           </div>
           <Link

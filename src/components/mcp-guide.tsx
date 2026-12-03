@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BotIcon, CheckIcon, CopyIcon, InfoIcon, MessageSquareIcon, TerminalIcon, UsersIcon } from "lucide-react";
 import { calculate, EC_PRESETS } from "@/lib/calculator";
 import { computeExpansion, EMPTY_PLAN } from "@/lib/expansion";
+import { DEFAULT_QUERY, highlights, planOptions } from "@/lib/planner";
 import { cn } from "@/lib/utils";
 
 export const MCP_URL = "https://configurator.storio.dev/api/mcp";
@@ -38,6 +39,14 @@ const bestSpare20 = [...EC_PRESETS]
   .filter((s) => s.k + s.m <= 19)
   .sort((a, b) => b.k / (b.k + b.m) - a.k / (a.k + a.m))[0];
 
+const planBest = highlights(planOptions({ ...DEFAULT_QUERY, target: 2, unit: "PB" }));
+const planText = planBest
+  .map(({ option: o, keys }) => {
+    const why = keys.includes("nodes") ? "fewest nodes" : keys.includes("raw") ? "least raw capacity" : "most resilient";
+    return `${o.input.nodes} × ${o.model.label} (${o.input.drivesPerNode} × ${o.driveSize} TB) on ${o.scheme.replace("Erasure Coding ", "EC ")} gives ${fmt(o.result.netUsableBytes)} (${why})`;
+  })
+  .join("; ");
+
 type Tag = "Size" | "Explore" | "Expand" | "Saved";
 
 const TOOLS: {
@@ -57,6 +66,17 @@ const TOOLS: {
       args: "nodes=20, drivesPerNode=45, driveSize=22, policyType=EC_1DC, ecK=9, ecM=3",
       answer: `${fmt(sizing.rawBytes)} raw → ${fmt(sizing.policyUsableBytes)} after EC 9+3 (${Math.round(sizing.efficiency * 100)}%) → ${fmt(sizing.netUsableBytes)} net usable at the 90% stop-write threshold.`,
       bar: [sizing.efficiency * 90, sizing.efficiency * 10],
+    },
+  },
+  {
+    name: "size_to_target",
+    tag: "Size",
+    chip: "Size to a target",
+    desc: "Give a usable-capacity target and the number of sites; get the best hardware, node count and protection to reach it (fewest nodes, least raw, most resilient), each with a link into the sizer.",
+    demo: {
+      prompt: "I need 2 PB usable in one data center. What should I buy?",
+      args: "targetCapacity=2, targetUnit=PB, dcCount=1",
+      answer: `${planText}. All keep a spare node for rebuilds.`,
     },
   },
   {

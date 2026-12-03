@@ -4,6 +4,7 @@ import { useState } from "react";
 import { GaugeIcon } from "lucide-react";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
 import { InfoButton, Segmented, TipBox, WarningBox } from "@/components/sizer-ui";
+import { cn } from "@/lib/utils";
 import {
   formatBytes,
   isEcPolicy,
@@ -22,6 +23,7 @@ export function ResultsPanel({
   onDisplayUnitChange,
   emptyHint = "Enter your hardware to see a live estimate.",
   footer,
+  rail = false,
 }: {
   result: CalculationResult | null;
   input: CalculatorInput;
@@ -29,6 +31,8 @@ export function ResultsPanel({
   onDisplayUnitChange?: (u: DriveSizeUnit) => void;
   emptyHint?: string;
   footer?: React.ReactNode;
+  /** Sizer rail: the headline number already sits in the hero, so this panel explains the breakdown. */
+  rail?: boolean;
 }) {
   const [localUnit, setLocalUnit] = useState<DriveSizeUnit>(input.driveSizeUnit);
   const [showStopTip, setShowStopTip] = useState(false);
@@ -40,7 +44,7 @@ export function ResultsPanel({
       <div className="flex items-center justify-between px-5 pt-4">
         <div className="flex items-center gap-2 font-semibold">
           <GaugeIcon className="size-4 text-muted-foreground" />
-          Net usable capacity
+          <span className="whitespace-nowrap">{rail ? "Where the capacity goes" : "Net usable capacity"}</span>
         </div>
         <Segmented options={UNITS} value={unit} onChange={setUnit} buttonClassName="h-6" />
       </div>
@@ -55,10 +59,15 @@ export function ResultsPanel({
         <>
           <div className="flex flex-col gap-3.5 px-5 pt-5">
             <div>
-              <div className="text-[40px] font-semibold leading-[44px] tracking-[-0.03em] tabular-nums">
+              <div
+                className={cn(
+                  "font-semibold tabular-nums",
+                  rail ? "text-[26px] leading-[30px] tracking-[-0.02em]" : "text-[40px] leading-[44px] tracking-[-0.03em]"
+                )}
+              >
                 {formatBytes(result.netUsableBytes, unit)}
               </div>
-              <div className="mt-1 text-[13px] text-muted-foreground">
+              <div className={cn("text-[13px] text-muted-foreground", rail ? "mt-0.5" : "mt-1")}>
                 writable, at the 90% stop-write threshold{" "}
                 <InfoButton label="About the stop-write threshold" onClick={() => setShowStopTip((v) => !v)} />
               </div>

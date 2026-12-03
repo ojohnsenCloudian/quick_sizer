@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeftIcon, ArrowRightIcon, LightbulbIcon, Link2Icon, SparkleIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LightbulbIcon, Link2Icon, SparkleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { ResultsPanel } from "@/components/results-panel";
@@ -95,12 +95,20 @@ function dcCountFromPolicy(policy: PolicyType): Dc {
 
 const efficiency = (s: { k: number; m: number }) => s.k / (s.k + s.m);
 
-type Prefill = { nodes: number; drivesPerNode: number; driveSize: number };
+export type Prefill = {
+  nodes: number;
+  drivesPerNode: number;
+  driveSize: number;
+  /** A full protection choice (from the capacity planner); the sizer then opens on the result. */
+  policy?: Pick<CalculatorInput, "policyType" | "rfCopies" | "rfCopiesDc1" | "rfCopiesDc2" | "ecK" | "ecM">;
+};
 
 // Prefilled hardware (from the Hardware Guide) starts on a single-site policy that fits the node count.
 function startingInput(prefill?: Prefill): CalculatorInput {
-  const base: CalculatorInput = { ...STRUCT_DEFAULTS, nodes: 0, drivesPerNode: 0, driveSize: 0, ...prefill };
+  const base: CalculatorInput = { ...STRUCT_DEFAULTS, nodes: 0, drivesPerNode: 0, driveSize: 0 };
   if (!prefill) return base;
+  Object.assign(base, { nodes: prefill.nodes, drivesPerNode: prefill.drivesPerNode, driveSize: prefill.driveSize });
+  if (prefill.policy) return { ...base, ...prefill.policy };
   const policyType: PolicyType = availablePolicies(1, base.nodes).includes("EC_1DC") ? "EC_1DC" : "RF_1DC";
   const fits = availableEcSchemes(policyType, base.nodes);
   const keep = fits.some((s) => s.k === base.ecK && s.m === base.ecM);
@@ -148,7 +156,7 @@ function StepSection({
         !unlocked && "opacity-55"
       )}
     >
-      <div className="flex items-center gap-3.5 px-[22px] pt-[18px]">
+      <div className="flex items-center gap-3 px-5 pt-4">
         <StepBadge n={n} done={done} current={unlocked} className="size-7 text-xs" />
         <div className="min-w-0 flex-1">
           <div className="text-[15px] font-semibold">{title}</div>
@@ -156,7 +164,7 @@ function StepSection({
         </div>
         {action}
       </div>
-      <div className={cn("flex flex-col gap-4 px-[22px] pb-[22px] pt-[18px]", className)}>{children}</div>
+      <div className={cn("flex flex-col gap-4 px-5 pb-5 pt-4", className)}>{children}</div>
     </section>
   );
 }
@@ -173,9 +181,9 @@ function WizardCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-6 rounded-[18px] border border-border/70 bg-card px-5 py-7 shadow-[0_1px_3px_rgb(0_0_0/0.05)] animate-in fade-in slide-in-from-right-2 duration-200 sm:px-8">
+    <section className="flex flex-col gap-6 rounded-2xl border border-border/80 bg-card px-5 py-6 shadow-[0_1px_2px_rgb(0_0_0/0.04)] animate-in fade-in slide-in-from-right-2 duration-200 sm:px-7">
       <div>
-        <div className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">{label}</div>
+        <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{label}</div>
         <h1 className="mt-1.5 text-2xl font-semibold leading-[30px] tracking-[-0.02em]">{title}</h1>
         {intro && <p className="mt-1.5 text-muted-foreground">{intro}</p>}
       </div>
@@ -189,11 +197,14 @@ export function CalculatorForm({
   initialNotes,
   editContext,
   prefill,
+  startSwitch,
 }: {
   initial?: CalculatorInput;
   initialNotes?: string;
   editContext?: { token: string; editCode: string };
   prefill?: Prefill;
+  /** "Start from: Hardware | Capacity target" switch, shown beside the layout toggle on /new. */
+  startSwitch?: React.ReactNode;
 }) {
   const router = useRouter();
   const mode = useSizerMode();
@@ -207,8 +218,9 @@ export function CalculatorForm({
   const [displayUnit, setDisplayUnit] = useState<DriveSizeUnit>(input.driveSizeUnit);
   const [tip, setTip] = useState<"unit" | "policy" | null>(null);
   const [explain, setExplain] = useState(false);
-  const [step, setStep] = useState<Step>(initial ? 4 : prefill ? 2 : 1);
-  const [maxStep, setMaxStep] = useState<Step>(initial ? 4 : prefill ? 2 : 1);
+  const firstStep: Step = initial || prefill?.policy ? 4 : prefill ? 2 : 1;
+  const [step, setStep] = useState<Step>(firstStep);
+  const [maxStep, setMaxStep] = useState<Step>(firstStep);
   const [savedInfo, setSavedInfo] = useState<SavedInfo | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [savedFresh, setSavedFresh] = useState(false);
@@ -397,37 +409,6 @@ export function CalculatorForm({
   }
 
   // ── shared render blocks ──────────────────────────────────────────────────
-  function driveSizeField(large: boolean) {
-    return (
-      <div
-        className={cn(
-          "flex overflow-hidden border border-border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand/30",
-          large ? "h-14 rounded-xl" : "h-11 rounded-[10px]"
-        )}
-      >
-        <NumberField
-          id="driveSize"
-          min={0}
-          step="0.01"
-          placeholder="16"
-          value={input.driveSize}
-          onChange={(n) => change({ driveSize: n })}
-          size={large ? "xl" : "md"}
-          className="h-full rounded-none border-0 bg-transparent shadow-none focus:ring-0"
-        />
-        <div className="flex items-center border-l border-border p-1">
-          <Segmented
-            options={UNITS}
-            value={input.driveSizeUnit}
-            onChange={setUnit}
-            variant="solid"
-            buttonClassName={large ? "h-9 px-[9px]" : "h-[34px] text-[13px]"}
-          />
-        </div>
-      </div>
-    );
-  }
-
   function policyCards(large: boolean) {
     return (
       <div className={cn("flex flex-col", large ? "gap-2.5" : "gap-2")}>
@@ -443,7 +424,7 @@ export function CalculatorForm({
               onClick={() => handlePolicyChange(p)}
               className={cn(
                 "flex items-center border-[1.5px] text-left transition-colors",
-                large ? "gap-4 rounded-[14px] px-[18px] py-4" : "gap-3.5 rounded-xl px-4 py-3.5",
+                large ? "gap-4 rounded-[14px] px-[18px] py-4" : "gap-3 rounded-xl px-3.5 py-[11px]",
                 selected ? SELECTED : enabled ? UNSELECTED : "cursor-not-allowed border-border bg-card opacity-55"
               )}
             >
@@ -507,8 +488,14 @@ export function CalculatorForm({
         {isEc && (
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-3">
-              <span className={cn("font-medium", !large && "text-[13px]")}>
-                {large ? "Erasure coding scheme" : "EC scheme (k data + m parity)"}
+              <span className={cn("whitespace-nowrap font-medium", !large && "text-[13px]")}>
+                {large ? (
+                  "Erasure coding scheme"
+                ) : (
+                  <>
+                    EC scheme <span className="font-normal text-muted-foreground">· k data + m parity</span>
+                  </>
+                )}
               </span>
               <span className="text-right text-xs text-muted-foreground">{schemeFitNote}</span>
             </div>
@@ -517,7 +504,7 @@ export function CalculatorForm({
                 No preset scheme fits {input.nodes} nodes for this policy. Enter a custom k+m below, or add nodes.
               </div>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {schemes.map((s) => {
                 const eff = Math.round(efficiency(s) * 100);
                 const sel = !isCustom && s.k === input.ecK && s.m === input.ecM;
@@ -530,21 +517,13 @@ export function CalculatorForm({
                       change({ ecK: s.k, ecM: s.m });
                     }}
                     className={cn(
-                      "flex flex-col items-start rounded-[10px] border-[1.5px] px-3 py-2.5 text-left transition-colors",
-                      large ? "min-w-24 gap-1.5" : "min-w-[92px] gap-1",
+                      "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-3 transition-colors",
                       sel ? SELECTED : UNSELECTED
                     )}
                   >
-                    <span className={cn("flex items-center gap-1.5 font-mono font-semibold", large ? "text-base" : "text-[15px]")}>
-                      {s.label}
-                      {suggested?.label === s.label && <span className="size-1.5 rounded-full bg-brand" />}
-                    </span>
-                    {large && (
-                      <span className="block h-1 w-full overflow-hidden rounded-sm bg-muted">
-                        <span className="block h-full bg-brand" style={{ width: `${eff}%` }} />
-                      </span>
-                    )}
-                    <span className="text-[11px] text-muted-foreground tabular-nums">{eff}% usable</span>
+                    <span className="font-mono text-[13px] font-semibold">{s.label}</span>
+                    <span className="text-[11px] text-muted-foreground tabular-nums">{eff}%</span>
+                    {suggested?.label === s.label && <span className="size-1.5 rounded-full bg-brand" />}
                   </button>
                 );
               })}
@@ -552,13 +531,12 @@ export function CalculatorForm({
                 type="button"
                 onClick={() => setEcCustom(true)}
                 className={cn(
-                  "flex flex-col items-start justify-center gap-1 rounded-[10px] border-[1.5px] border-dashed px-3 py-2.5 text-left transition-colors",
-                  large ? "min-w-24" : "min-w-[92px]",
+                  "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-dashed px-3 text-[13px] font-semibold transition-colors",
                   isCustom ? SELECTED : "border-[oklch(0.8_0.01_255)] hover:border-primary/40"
                 )}
               >
-                <span className={cn("font-semibold", !large && "text-[13px]")}>Custom…</span>
-                <span className="text-[11px] text-muted-foreground">{large ? "k ≥ 3, m ≥ 2" : "any k ≥ 3, m ≥ 2"}</span>
+                Custom…
+                <span className="text-[11px] font-normal text-muted-foreground">k ≥ 3, m ≥ 2</span>
               </button>
             </div>
             {suggested && (
@@ -612,13 +590,169 @@ export function CalculatorForm({
     </WarningBox>
   );
 
+  // ── hero: hardware in, live result out (both layouts) ───────────────────
+  const emptyHint = !step1Done
+    ? "Enter nodes, drives and drive size; the result appears here as you type."
+    : !evenSplit
+      ? `${input.nodes} nodes don't split evenly across ${dcCount} data centers. Pick a valid node count.`
+      : available.length === 0
+        ? "No protection policy fits this node count yet. Add nodes or change the topology."
+        : "Choose a protection policy to see the result.";
+  const heroField =
+    "h-12 w-[88px] rounded-[11px] border-white/[0.18] bg-white/[0.08] px-3 text-center text-[26px] font-semibold tracking-[-0.02em] text-white shadow-none placeholder:text-white/30 focus:border-brand focus:ring-brand/30 sm:w-24";
+  const heroChip = "inline-flex h-10 items-center whitespace-nowrap rounded-[10px] border px-3 text-base";
+  const netPct = result && result.rawBytes > 0 ? (result.netUsableBytes / result.rawBytes) * 100 : 0;
+  const reservePct = result && result.rawBytes > 0 ? ((result.policyUsableBytes - result.netUsableBytes) / result.rawBytes) * 100 : 0;
+
+  const hero = (
+    <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-primary px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
+      <div aria-hidden className="pointer-events-none absolute -right-[60px] -top-[90px] size-80 rounded-full bg-brand/[0.14] blur-[40px]" />
+      <div className="relative flex min-w-0 flex-col gap-2.5">
+        <div className="text-[13px] text-white/65">I have</div>
+        <div className="flex flex-wrap items-center gap-2.5 text-xl font-semibold tracking-[-0.02em]">
+          <NumberField min={0} placeholder="9" value={input.nodes} onChange={handleNodesChange} onBlur={handleNodesBlur} className={heroField} />
+          <span>nodes</span>
+          <span className="text-white/40">×</span>
+          <NumberField min={0} placeholder="12" value={input.drivesPerNode} onChange={(n) => change({ drivesPerNode: n })} className={heroField} />
+          <span>drives</span>
+          <span className="text-white/40">×</span>
+          <div className="flex h-12 items-center overflow-hidden rounded-[11px] border border-white/[0.18] bg-white/[0.08] transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand/30">
+            <NumberField
+              id="driveSize"
+              min={0}
+              step="0.01"
+              placeholder="16"
+              value={input.driveSize}
+              onChange={(n) => change({ driveSize: n })}
+              className={cn(heroField, "h-full rounded-none border-0 bg-transparent focus:ring-0")}
+            />
+            <div className="flex h-full items-center gap-0.5 border-l border-white/15 p-1">
+              {UNITS.map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  aria-pressed={input.driveSizeUnit === u}
+                  onClick={() => setUnit(u)}
+                  className={cn(
+                    "h-9 rounded-lg px-2.5 text-[13px] font-bold tracking-normal transition-colors",
+                    input.driveSizeUnit === u ? "bg-brand text-foreground" : "text-white/75 hover:text-white"
+                  )}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+          </div>
+          <span className="text-white/40">on</span>
+          <span className={cn(heroChip, step2Done ? "border-brand/50 bg-brand/[0.18] text-white" : "border-white/15 bg-white/5 text-white/50")}>
+            {step2Done ? policyName : "a protection policy"}
+          </span>
+          <span className="text-white/40">across</span>
+          <span className={cn(heroChip, "border-white/[0.18] bg-white/[0.08]")}>{dcCount === 1 ? "1 site" : `${dcCount} sites`}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-white/55">
+          <span className="whitespace-nowrap">Typical nodes</span>
+          {NODE_PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => applyPreset(p)}
+              className="h-7 whitespace-nowrap rounded-full border border-white/20 px-3 text-xs font-semibold text-white/80 transition-colors hover:border-brand hover:text-white"
+            >
+              {p.label}
+            </button>
+          ))}
+          <span className="text-white/30">·</span>
+          <button
+            type="button"
+            onClick={() => setTip(tip === "unit" ? null : "unit")}
+            className="whitespace-nowrap font-medium text-white/70 underline underline-offset-2 hover:text-white"
+          >
+            TB or TiB?
+          </button>
+          <Link href="/hardwarespec" className="whitespace-nowrap font-medium text-white/70 underline underline-offset-2 hover:text-white">
+            Hardware guide
+          </Link>
+        </div>
+        {tip === "unit" && (
+          <div className="max-w-[620px] text-xs leading-[17px] text-white/75 animate-in fade-in slide-in-from-bottom-1 duration-200">
+            <strong className="text-white">TB vs TiB.</strong> Drive vendors label capacity in decimal terabytes (10¹²
+            bytes); operating systems and HyperStore often report binary tebibytes (2⁴⁰ bytes), about 9% smaller. Use the
+            unit on your drive spec sheet; switch the display unit on the right any time.
+          </div>
+        )}
+      </div>
+      <div className="relative flex min-w-0 flex-col gap-1 lg:min-w-[260px] lg:items-end lg:text-right">
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs text-white/65">Net usable, writable</span>
+          <div className="flex gap-0.5 rounded-lg bg-white/10 p-0.5">
+            {UNITS.map((u) => (
+              <button
+                key={u}
+                type="button"
+                aria-pressed={displayUnit === u}
+                onClick={() => setDisplayUnit(u)}
+                className={cn(
+                  "h-[22px] rounded-md px-2 text-[11px] font-bold transition-colors",
+                  displayUnit === u ? "bg-brand text-foreground" : "text-white/75 hover:text-white"
+                )}
+              >
+                {u}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div
+          className={cn(
+            "whitespace-nowrap text-[40px] font-semibold leading-[48px] tracking-[-0.035em] tabular-nums sm:text-[44px]",
+            result ? "text-white" : "text-white/30"
+          )}
+        >
+          {result ? fmt(result.netUsableBytes) : `— ${displayUnit}`}
+        </div>
+        {result ? (
+          <>
+            <div className="flex h-2 w-60 max-w-full overflow-hidden rounded-full bg-white/[0.12]">
+              <div className="bg-brand transition-[width] duration-300" style={{ width: `${netPct}%` }} />
+              <div className="bg-brand/40 transition-[width] duration-300" style={{ width: `${reservePct}%` }} />
+            </div>
+            <div className="text-xs text-white/65">
+              of {fmt(result.rawBytes)} raw · {Math.round(result.efficiency * 1000) / 10}% efficiency · 90% stop-write
+            </div>
+          </>
+        ) : (
+          <div className="max-w-[260px] text-pretty text-xs text-white/55">{emptyHint}</div>
+        )}
+      </div>
+    </section>
+  );
+
+  const chrome = (
+    <div className="flex flex-col gap-4">
+      {editContext && (
+        <div>
+          <h1 className="whitespace-nowrap text-[26px] font-semibold leading-8 tracking-[-0.02em]">Edit sizing</h1>
+          <p className="mt-1 text-muted-foreground">Changes save in place to the same link.</p>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        {startSwitch ?? <span />}
+        <div className="flex items-center gap-2.5">
+          <span className="whitespace-nowrap text-[13px] font-medium text-muted-foreground">Layout</span>
+          <ModeToggle />
+        </div>
+      </div>
+      {hero}
+    </div>
+  );
+
   // ── step-by-step (wizard) mode ────────────────────────────────────────────
   if (mode === "wizard") {
     const valid = [step1Done, step1Done && evenSplit, step3Done, true];
     const doneArr = [step1Done && maxStep > 1, step1Done && maxStep > 2, step3Done && maxStep > 3, savedFresh];
     const nextReason =
       step === 1
-        ? step1Done ? "" : "Fill in all three fields to continue"
+        ? step1Done ? "" : "Fill in the hardware above to continue"
         : step === 2
           ? evenSplit ? "" : "Pick a node count that splits evenly"
         : step === 3
@@ -648,10 +782,16 @@ export function CalculatorForm({
           : input.nodes < 5
             ? "Enough for replication; EC needs 5+"
             : "Enough for replication and erasure coding";
+    const hwChecks = [
+      { label: "Total nodes", ok: input.nodes > 0, value: String(input.nodes), hint: nodeHint },
+      { label: "Drives per node", ok: input.drivesPerNode > 0, value: String(input.drivesPerNode), hint: "12 in a 1U, 24 in a 2U, 30 or 45 in a 4U" },
+      { label: "Drive size", ok: input.driveSize > 0, value: `${input.driveSize} ${input.driveSizeUnit}`, hint: "As printed on the drive" },
+    ];
 
     return (
+      <div className="flex flex-col gap-6">
+        {chrome}
       <div className="mx-auto flex w-full max-w-[800px] flex-col gap-5">
-        <ModeToggle />
         <ol className="grid grid-cols-4 gap-1.5">
           {WIZARD_LABELS.map((label, i) => {
             const n = (i + 1) as Step;
@@ -709,44 +849,41 @@ export function CalculatorForm({
           <WizardCard
             key="s1"
             label="Step 1 of 4"
-            title="What hardware are you sizing?"
+            title="Confirm your hardware"
             intro="Total nodes across all sites, and the data drives in each node. Metadata and boot drives don't count."
           >
-            <div className="grid gap-3.5 sm:grid-cols-3">
-              <label className="flex flex-col gap-2">
-                <span className="font-medium">Total nodes</span>
-                <NumberField min={1} placeholder="9" value={input.nodes} onChange={handleNodesChange} onBlur={handleNodesBlur} size="xl" />
-                <span className="text-xs text-muted-foreground">{nodeHint}</span>
-              </label>
-              <label className="flex flex-col gap-2">
-                <span className="font-medium">Data drives per node</span>
-                <NumberField min={1} placeholder="12" value={input.drivesPerNode} onChange={(n) => change({ drivesPerNode: n })} size="xl" />
-                <span className="text-xs text-muted-foreground">12 in a 1U, 24 in a 2U</span>
-              </label>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="driveSize" className="font-medium">Drive size</label>
-                {driveSizeField(true)}
-                <span className="text-xs text-muted-foreground">
-                  As printed on the drive: {input.driveSizeUnit === "TB" ? "TB (decimal)" : "TiB (binary)"}
-                </span>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 rounded-xl bg-muted/60 px-3.5 py-3">
-              <span className="whitespace-nowrap text-[13px] text-muted-foreground">Start from a Cloudian node:</span>
-              {NODE_PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => applyPreset(p)}
-                  className="h-7 whitespace-nowrap rounded-full border border-border bg-card px-2.5 text-xs font-medium transition-colors hover:border-primary"
+            <div className="flex flex-col gap-2.5">
+              {hwChecks.map((c) => (
+                <div
+                  key={c.label}
+                  className={cn(
+                    "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-3.5 py-3",
+                    c.ok ? "border-brand/50 bg-brand/[0.06]" : "border-border bg-card"
+                  )}
                 >
-                  {p.label}
-                </button>
+                  <span
+                    className={cn(
+                      "inline-flex size-[22px] shrink-0 items-center justify-center rounded-full",
+                      c.ok ? "bg-brand text-foreground" : "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    {c.ok ? <CheckIcon className="size-3" strokeWidth={3.5} /> : <span className="size-1.5 rounded-full bg-current" />}
+                  </span>
+                  <span className="flex-1 font-medium">
+                    {c.label}: {c.ok ? c.value : "enter above"}
+                  </span>
+                  <span className="text-[13px] text-muted-foreground">{c.hint}</span>
+                </div>
               ))}
-              <Link href="/hardwarespec" className="ml-auto whitespace-nowrap text-xs font-medium text-muted-foreground hover:text-foreground">
-                Full hardware guide →
-              </Link>
             </div>
+            <p className="text-[13px] text-muted-foreground">
+              Hardware is set in the bar above; change it there at any time. Not sure what a node holds? Pick a typical
+              node, or open the{" "}
+              <Link href="/hardwarespec" className="font-medium text-primary underline underline-offset-2">
+                Hardware guide
+              </Link>
+              .
+            </p>
             <div className="flex flex-wrap items-baseline gap-2 border-t border-border pt-5">
               <span className="text-muted-foreground">Raw capacity</span>
               <span className="text-[22px] font-semibold tracking-[-0.01em] tabular-nums">{rawPreview}</span>
@@ -971,20 +1108,14 @@ export function CalculatorForm({
         )}
         {saveDialog}
       </div>
+      </div>
     );
   }
 
   // ── guided page mode ──────────────────────────────────────────────────────
   const doneFlags = [step1Done, step2Done, step3Done];
-  const emptyHint = !step1Done
-    ? "Enter your hardware to see a live estimate."
-    : !evenSplit
-      ? `${input.nodes} nodes don't split evenly across ${dcCount} data centers. Pick a valid node count.`
-      : available.length === 0
-        ? "No protection policy fits this node count yet. Add nodes or change the topology."
-      : "Choose a protection policy to see the result.";
   const nextHint = !step1Done
-    ? "fill in nodes, drives per node and drive size. Not sure? Pick a typical node above."
+    ? "fill in nodes, drives per node and drive size in the bar above. Not sure? Pick a typical node."
     : !step2Done
       ? !evenSplit
         ? `use ${nodeFixes.join(" or ")} nodes so every data center gets the same number.`
@@ -993,96 +1124,28 @@ export function CalculatorForm({
         : "pick a protection policy. The recommended one balances efficiency and safety for your node count."
       : "confirm the scheme, then save to get a shareable link.";
   const dcInline: Record<Dc, [string, string]> = {
-    1: ["Single site", "Simplest. All nodes in one DC."],
-    2: ["Two sites", step1Done ? perDcLabel(2) : "Mirrored or split copies"],
-    3: ["Three sites", step1Done ? perDcLabel(3) : "Survives a full DC loss"],
-    4: ["Four sites", step1Done ? perDcLabel(4) : "Lowest overhead per site"],
+    1: ["Single site", "all nodes in one DC"],
+    2: ["Two sites", step1Done ? perDcLabel(2) : "mirrored or split copies"],
+    3: ["Three sites", step1Done ? perDcLabel(3) : "survives a full DC loss"],
+    4: ["Four sites", step1Done ? perDcLabel(4) : "lowest overhead per site"],
   };
 
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="flex flex-col gap-6">
+      {chrome}
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
       <div className="flex flex-col gap-3">
-        {editContext && (
-          <div className="mb-1">
-            <h1 className="whitespace-nowrap text-[26px] font-semibold leading-8 tracking-[-0.02em]">Edit sizing</h1>
-            <p className="mt-1 text-muted-foreground">Changes save in place to the same link.</p>
-          </div>
-        )}
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-4">
-          <ModeToggle />
-          <div className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">
-            <span>{doneFlags.filter(Boolean).length} of 3 done</span>
-            <div className="flex gap-1">
+        <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground">Protection</span>
+          <span className="flex items-center gap-2 whitespace-nowrap">
+            {doneFlags.filter(Boolean).length} of 3 done
+            <span className="flex gap-1">
               {doneFlags.map((d, i) => (
                 <span key={i} className={cn("h-1 w-[22px] rounded-sm", d ? "bg-brand" : "bg-border")} />
               ))}
-            </div>
-          </div>
+            </span>
+          </span>
         </div>
-
-        <StepSection
-          n={1}
-          title="Hardware"
-          summary={
-            step1Done
-              ? `${input.nodes} nodes × ${input.drivesPerNode} drives × ${input.driveSize} ${input.driveSizeUnit}`
-              : "Nodes, drives per node and drive size"
-          }
-          done={step1Done}
-          unlocked
-          action={
-            <Link
-              href="/hardwarespec"
-              className="inline-flex items-center gap-1 whitespace-nowrap text-[13px] text-muted-foreground hover:text-foreground"
-            >
-              Hardware Guide
-              <ArrowRightIcon className="size-3.5" />
-            </Link>
-          }
-        >
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium">Total nodes</span>
-              <NumberField min={1} placeholder="9" value={input.nodes} onChange={handleNodesChange} onBlur={handleNodesBlur} />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium">Drives per node</span>
-              <NumberField min={1} placeholder="12" value={input.drivesPerNode} onChange={(n) => change({ drivesPerNode: n })} />
-            </label>
-            <div className="flex flex-col gap-1.5">
-              <span className="flex items-center gap-1.5 text-[13px] font-medium">
-                <label htmlFor="driveSize">Drive size</label>
-                <InfoButton label="About TB vs TiB" onClick={() => setTip(tip === "unit" ? null : "unit")} />
-              </span>
-              {driveSizeField(false)}
-            </div>
-          </div>
-          {tip === "unit" && (
-            <TipBox icon>
-              <strong>TB vs TiB.</strong> Drive vendors label capacity in decimal terabytes (1 TB = 10¹² bytes).
-              Operating systems and HyperStore often report binary tebibytes (1 TiB = 2⁴⁰ bytes), about 9% smaller.
-              Pick the unit that matches your drive spec sheet; you can switch the display unit in the result at any time.
-            </TipBox>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="whitespace-nowrap text-[13px] text-muted-foreground">
-              Raw capacity <span className="font-semibold text-foreground tabular-nums">{rawPreview}</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="whitespace-nowrap">Typical nodes:</span>
-              {NODE_PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => applyPreset(p)}
-                  className="h-6 whitespace-nowrap rounded-full border border-border bg-card px-[9px] text-xs font-medium text-primary transition-colors hover:border-primary"
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </StepSection>
 
         <StepSection
           n={2}
@@ -1096,35 +1159,34 @@ export function CalculatorForm({
           }
           done={step2Done}
           unlocked={step1Done}
-          className="gap-5"
+          className="gap-[18px]"
         >
           <div className="flex flex-col gap-2">
-            <div className="text-[13px] font-medium">How many data centers?</div>
-            <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-4">
-              {DC_VALUES.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => handleDcChange(v)}
-                  className={cn(
-                    "flex items-center gap-3 rounded-xl border-[1.5px] px-3.5 py-3 text-left transition-colors",
-                    dcCount === v ? SELECTED : UNSELECTED
-                  )}
-                >
-                  <span className="text-[22px] font-semibold leading-none tabular-nums">{v}</span>
-                  <span className="flex flex-col gap-0.5">
-                    <span className="text-[13px] font-medium">{dcInline[v][0]}</span>
-                    <span
-                      className={cn(
-                        "text-xs",
-                        step1Done && !splitsEvenly(input.nodes, v) ? "text-amber-700" : "text-muted-foreground"
-                      )}
-                    >
-                      {dcInline[v][1]}
-                    </span>
-                  </span>
-                </button>
-              ))}
+            <div className="text-[13px] font-medium">
+              Data centers <span className="font-normal text-muted-foreground">· same nodes per site</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="grid grid-cols-[repeat(4,56px)] gap-1 sm:grid-cols-[repeat(4,64px)]">
+                {DC_VALUES.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={dcCount === v}
+                    aria-label={dcInline[v][0]}
+                    title={dcInline[v][0]}
+                    onClick={() => handleDcChange(v)}
+                    className={cn(
+                      "h-9 rounded-[9px] border-[1.5px] font-semibold tabular-nums transition-colors",
+                      dcCount === v ? "border-primary bg-primary/[0.06] text-foreground" : "border-border bg-card text-muted-foreground hover:border-primary/40"
+                    )}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+              <span className={cn("text-[13px]", step1Done && !evenSplit ? "text-amber-700" : "text-muted-foreground")}>
+                <strong className="text-foreground">{dcInline[dcCount][0]}</strong> · {dcInline[dcCount][1]}
+              </span>
             </div>
             {unevenWarning}
           </div>
@@ -1195,6 +1257,7 @@ export function CalculatorForm({
           displayUnit={displayUnit}
           onDisplayUnitChange={setDisplayUnit}
           emptyHint={emptyHint}
+          rail
           footer={
             <>
               <button type="button" onClick={() => handleSave("dialog")} disabled={isPending} className={cn(PRIMARY_BTN, "w-full")}>
@@ -1219,6 +1282,7 @@ export function CalculatorForm({
         )}
       </aside>
       {saveDialog}
+    </div>
     </div>
   );
 }

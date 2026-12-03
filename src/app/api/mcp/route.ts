@@ -17,7 +17,25 @@ import {
   type CalculatorInput,
 } from "@/lib/calculator";
 import { prisma } from "@/lib/db";
+import { HARDWARE_MODELS } from "@/lib/hardware";
 import { configToCalculatorInput } from "@/lib/config-mapping";
+import {
+  highlights,
+  planOptions,
+  queryToSearch,
+  sizerHref,
+  sortOptions,
+  toleranceText,
+  displayUnitFor,
+  familiesFor,
+  DEFAULT_QUERY,
+  MAX_NODES,
+  SORT_LABELS,
+  TARGET_UNITS,
+  type PlanOption,
+  type PlannerQuery,
+  type TargetUnit,
+} from "@/lib/planner";
 import { computeExpansion, currentClusterIssue, evenAddOptions, planToSearch, policyName, EMPTY_PLAN, type ExpansionPlan } from "@/lib/expansion";
 
 export const dynamic = "force-dynamic";
@@ -166,6 +184,35 @@ const TOOLS = [
         addDriveSize: { type: "number", description: "Drive size in new nodes, same unit (default: same as current)" },
         newEcK: { type: "number", description: "EC only — move the whole cluster to this k after expanding" },
         newEcM: { type: "number", description: "EC only — move the whole cluster to this m after expanding" },
+      },
+    },
+  },
+  {
+    name: "size_to_target",
+    description:
+      "Capacity planner: find the Cloudian HyperStore clusters that reach a usable-capacity target. Tries every appliance " +
+      "layout (HDD 1U with 12 drives, 2U with 24, 4U with 30 or 45 drives per node; Flash 1U/2U), drive size and protection scheme for the number of data centers, and returns " +
+      "the best options: fewest nodes, least raw capacity, and most resilient (within 1.5× the least raw). Usable means " +
+      "net writable capacity at the 90% stop-write threshold. Every option splits evenly across DCs, keeps one spare node " +
+      "per DC for rebuilds, survives at least two node failures, and ships 4U nodes in pairs (two nodes per 4U chassis). Each option has a link that " +
+      "opens it in the web sizer. Use this when the user knows how much capacity they need but not the hardware.",
+    inputSchema: {
+      type: "object",
+      required: ["targetCapacity"],
+      properties: {
+        targetCapacity: { type: "number", description: "Usable capacity needed, in targetUnit" },
+        targetUnit: { type: "string", enum: TARGET_UNITS, default: "PB", description: "Unit of targetCapacity" },
+        dcCount: { type: "number", enum: [1, 2, 3, 4], default: 1, description: "Number of data centers" },
+        media: { type: "string", enum: ["hdd", "flash"], default: "hdd", description: "Drive media" },
+        formFactor: { type: "string", enum: ["1u", "2u", "4u"], description: "Limit to one chassis size (default: all)" },
+        driveSize: { type: "number", description: "Limit to one drive size in TB (default: all orderable sizes)" },
+        protection: {
+          type: "string",
+          enum: ["any", "replication", "erasure_coding"],
+          default: "any",
+          description: "Limit to replication or erasure coding (3 and 4 DCs are erasure coding only)",
+        },
+        limit: { type: "number", default: 5, description: "How many options to list in `more_options`, sorted by fewest nodes" },
       },
     },
   },
@@ -462,6 +509,73 @@ async function toolCalculateExpansion(args: Record<string, unknown>, origin: str
   });
 }
 
+function toolSizeToTarget(args: Record<string, unknown>, origin: string) {
+  const target = Number(args.targetCapacity);
+  if (!Number.isFinite(target) || target <= 0) return errContent("targetCapacity must be a positive number.");
+  const unit = (TARGET_UNITS.includes(args.targetUnit as TargetUnit) ? args.targetUnit : "PB") as TargetUnit;
+  const dc = Number(args.dcCount ?? 1) as Dc;
+  if (![1, 2, 3, 4].includes(dc)) return errContent("dcCount must be 1, 2, 3 or 4.");
+  const media = args.media === "flash" ? "flash" : "hdd";
+  const formFactor = ["1u", "2u", "4u"].includes(String(args.formFactor)) ? (args.formFactor as "1u" | "2u" | "4u") : "any";
+  if (formFactor !== "any" && !HARDWARE_MODELS.some((m) => m.media === media && m.formFactor === formFactor)) {
+    const offered = HARDWARE_MODELS.filter((m) => m.media === media).map((m) => m.formFactor);
+    return errContent(`${media === "flash" ? "Flash" : "HDD"} nodes come in ${offered.join(" and ")} only.`);
+  }
+  const family = args.protection === "replication" ? "rf" : args.protection === "erasure_coding" ? "ec" : "any";
+  if (family === "rf" && !familiesFor(dc).includes("rf")) {
+    return errContent(`${dc} data centers support erasure coding only; replication isn't available.`);
+  }
+  const q: PlannerQuery = {
+    ...DEFAULT_QUERY,
+    target,
+    unit,
+    dc,
+    media,
+    formFactor,
+    driveSize: args.driveSize != null ? Number(args.driveSize) : 0,
+    family,
+  };
+  const u = displayUnitFor(unit);
+  const options = planOptions(q);
+  const plannerUrl = `${origin}/new?${queryToSearch(q)}`;
+  if (options.length === 0) {
+    return textContent({
+      found: false,
+      error:
+        `No configuration reaches ${target} ${unit} within ${MAX_NODES} nodes with these filters` +
+        (q.driveSize ? " (check that driveSize is an orderable size for this media and chassis)" : "") +
+        ". Try larger drives, a denser chassis or fewer filters.",
+      planner_url: plannerUrl,
+    });
+  }
+  const describe = (o: PlanOption) => ({
+    hardware: `${o.model.label}, ${o.input.drivesPerNode} × ${o.driveSize} TB per node`,
+    nodes: o.input.nodes,
+    nodes_per_dc: o.result.nodesPerDc,
+    policy: POLICY_LABELS[o.input.policyType],
+    scheme: o.scheme,
+    net_usable: formatBytes(o.result.netUsableBytes, u),
+    above_target_pct: Math.round(o.overshoot * 100),
+    raw: formatBytes(o.result.rawBytes, u),
+    efficiency_pct: Math.round(o.result.efficiency * 1000) / 10,
+    survives: toleranceText(o),
+    url: `${origin}${sizerHref(o)}`,
+  });
+  const limit = Math.min(Math.max(Math.floor(Number(args.limit ?? 5)) || 5, 1), 25);
+  return textContent({
+    found: true,
+    target: `${target} ${unit} usable (writable, at the 90% stop-write threshold)`,
+    dc_count: dc,
+    options_considered: options.length,
+    best: highlights(options).map((h) => ({ best_for: h.keys.map((k) => SORT_LABELS[k]), ...describe(h.option) })),
+    more_options: sortOptions(options, "nodes").slice(0, limit).map(describe),
+    rules:
+      "Even node split across DCs, one spare node per DC, at least two node failures tolerated, 4U nodes in pairs. " +
+      "RF across two DCs is offered as 2+2 only.",
+    planner_url: plannerUrl,
+  });
+}
+
 async function toolGetSavedSizing(args: Record<string, unknown>) {
   const code = String(args.code ?? "").replace(/\D/g, "").slice(0, 6);
   if (code.length !== 6) return errContent("Code must be exactly 6 digits.");
@@ -575,6 +689,8 @@ export async function POST(request: NextRequest) {
         result = textContent(toolListEcSchemes(args));
       } else if (name === "calculate_expansion") {
         result = await toolCalculateExpansion(args, getBaseUrl(request));
+      } else if (name === "size_to_target") {
+        result = toolSizeToTarget(args, getBaseUrl(request));
       } else if (name === "get_saved_sizing") {
         result = await toolGetSavedSizing(args);
       } else {
