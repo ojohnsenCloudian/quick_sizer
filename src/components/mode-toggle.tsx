@@ -4,11 +4,11 @@ import { cn } from "@/lib/utils";
 import { setSizerMode, useSizerMode, type SizerMode } from "@/lib/sizer-mode";
 
 const OPTIONS: [SizerMode, string][] = [
-  ["guided", "Guided page"],
+  ["guided", "Manual"],
   ["wizard", "Step by step"],
 ];
 
-/** Guided page / Step by step switch; sits at the top of the sizer form. */
+/** Manual / Step by step switch; sits at the top of the sizer form. */
 export function ModeToggle({ className }: { className?: string }) {
   const mode = useSizerMode();
 
