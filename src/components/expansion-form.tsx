@@ -8,6 +8,7 @@ import { CheckIcon, InfoIcon, Link2Icon, RotateCcwIcon, TriangleAlertIcon } from
 import { cn } from "@/lib/utils";
 import { loadConfigByCode } from "@/app/actions";
 import { NumberField, WarningBox } from "@/components/sizer-ui";
+import { trackEvent, useTrackSizing } from "@/lib/track";
 import { ExpansionCompareChart } from "@/components/charts/ExpansionCompareChart";
 import { ExpansionSourceDonut } from "@/components/charts/ExpansionSourceDonut";
 import {
@@ -179,6 +180,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
   const [shared, setShared] = useState(false);
 
   const x = computeExpansion(plan);
+  useTrackSizing("expansion", x.after ? planToSearch(plan) : null, { policy: plan.policy, nodes: plan.cNodes, added: plan.aNodes });
   const fmt = (b: number) => formatBytes(b, displayUnit);
   const set = (patch: Partial<ExpansionPlan>) => {
     setPlan((p) => ({ ...p, ...patch }));
@@ -258,6 +260,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
   async function sharePlan() {
     const search = planToSearch(plan);
     window.history.replaceState(null, "", `/expansion?${search}`);
+    trackEvent("share", search, { kind: "expansion" });
     const url = `${window.location.origin}/expansion?${search}`;
     try {
       await navigator.clipboard.writeText(url);

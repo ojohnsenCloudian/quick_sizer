@@ -2,18 +2,14 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { trackPageView } from "@/lib/track";
 
 export function TrackView() {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (pathname.startsWith("/admin")) return;
-    fetch("/api/track", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path: pathname }),
-      keepalive: true,
-    }).catch(() => {});
+    if (/^\/(admin|analytics)(\/|$)/.test(pathname)) return;
+    trackPageView(pathname);
   }, [pathname]);
 
   return null;

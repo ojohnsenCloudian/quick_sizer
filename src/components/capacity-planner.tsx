@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRightIcon, ShieldCheckIcon, SparkleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useTrackSizing } from "@/lib/track";
 import { NumberField, WarningBox } from "@/components/sizer-ui";
 import { formatBytes, type DcCount } from "@/lib/calculator";
 import { HARDWARE_MODELS, type DriveMedia, type FormFactor } from "@/lib/hardware";
@@ -169,6 +170,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
   const options = useMemo(() => planOptions(q), [q]);
   const best = useMemo(() => highlights(options), [options]);
   const sorted = useMemo(() => sortOptions(options, sort), [options, sort]);
+  useTrackSizing("plan", options.length > 0 ? queryToSearch(q) : null, { target: q.target, unit: q.unit, dc: q.dc, options: options.length });
   const unit = displayUnitFor(q.unit);
   const fmt = (b: number) => formatBytes(b, unit);
   const need = targetBytes(q.target, q.unit);

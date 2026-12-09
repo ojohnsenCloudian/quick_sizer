@@ -15,10 +15,38 @@ datasource db {
 model PageView {
   id        String   @id @default(cuid())
   path      String
+  /// Anonymous first-party visitor id (qs_vid cookie); null on rows from before unique tracking.
+  visitorId String?
+  /// Visit id (qs_sid cookie, ends after 30 minutes without activity).
+  sessionId String?
+  /// Host of an external referrer, first page of a visit only.
+  referrer  String?
+  /// "desktop" | "mobile" | "tablet"
+  device    String?
   createdAt DateTime @default(now())
 
   @@index([path])
   @@index([createdAt])
+  @@index([visitorId])
+}
+
+/// Things people do in the app: run a sizing, an expansion or a capacity plan, save or share, call an MCP tool.
+model Event {
+  id        String   @id @default(cuid())
+  /// "sizing" | "expansion" | "plan" | "save" | "share" | "mcp"
+  name      String
+  visitorId String?
+  sessionId String?
+  /// Fingerprint of the inputs; the same sizing in the same visit is stored once.
+  key       String?
+  /// Small JSON detail, e.g. {"policy":"EC_1DC"} or {"tool":"calculate_capacity"}
+  meta      String?
+  createdAt DateTime @default(now())
+
+  @@unique([sessionId, name, key])
+  @@index([name, createdAt])
+  @@index([createdAt])
+  @@index([visitorId])
 }
 
 model Config {

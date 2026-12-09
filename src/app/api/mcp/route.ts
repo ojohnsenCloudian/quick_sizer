@@ -17,6 +17,7 @@ import {
   type CalculatorInput,
 } from "@/lib/calculator";
 import { prisma } from "@/lib/db";
+import { recordMcpCall } from "@/lib/analytics";
 import { HARDWARE_MODELS } from "@/lib/hardware";
 import { configToCalculatorInput } from "@/lib/config-mapping";
 import {
@@ -678,6 +679,7 @@ export async function POST(request: NextRequest) {
       name: string;
       arguments?: Record<string, unknown>;
     };
+    if (typeof name === "string") await recordMcpCall(request.headers.get("authorization") ?? "", name.slice(0, 60));
 
     try {
       let result: unknown;

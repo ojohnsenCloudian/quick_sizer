@@ -3,6 +3,7 @@
 import { nanoid } from "nanoid";
 import { prisma } from "@/lib/db";
 import { generateCode } from "@/lib/codes";
+import { recordServerEvent } from "@/lib/analytics";
 import { configToCalculatorInput } from "@/lib/config-mapping";
 import {
   accessCodeSchema,
@@ -45,6 +46,8 @@ export async function saveConfig(input: ConfigInput) {
       ...toConfigData(parsed),
     },
   });
+
+  await recordServerEvent("save", config.token, { policy: config.policyType, nodes: config.nodes });
 
   return { token: config.token, shareCode: config.shareCode, editCode: config.editCode };
 }

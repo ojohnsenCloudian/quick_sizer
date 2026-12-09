@@ -13,6 +13,7 @@ import { InfoButton, NumberField, Segmented, StepBadge, TipBox, WarningBox } fro
 import { SavedDialog, SavedInlineCard, type SavedInfo } from "@/components/saved-codes";
 import { saveConfig, updateConfig } from "@/app/actions";
 import { useSizerMode } from "@/lib/sizer-mode";
+import { useTrackSizing } from "@/lib/track";
 import { ModeToggle } from "@/components/mode-toggle";
 import {
   calculate,
@@ -242,6 +243,15 @@ export function CalculatorForm({
     step2Done && (!isEc || ((input.ecK ?? 0) >= EC_MIN_K && (input.ecM ?? 0) >= EC_MIN_M));
   const result = step3Done ? calculate(input) : null;
   const fmt = (bytes: number) => formatBytes(bytes, displayUnit);
+
+  // Usage analytics: each distinct, completed configuration counts once per visit.
+  useTrackSizing(
+    "sizing",
+    result
+      ? [input.nodes, input.drivesPerNode, input.driveSize, input.driveSizeUnit, input.policyType, input.ecK, input.ecM, input.rfCopies, input.rfCopiesDc1, input.rfCopiesDc2].join("|")
+      : null,
+    { policy: input.policyType, nodes: input.nodes, layout: mode }
+  );
 
   // Simple heuristics: EC once there are enough nodes for a spare, and the most
   // efficient preset that still leaves one node free for rebuilds.
