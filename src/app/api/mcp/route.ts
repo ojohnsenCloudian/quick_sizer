@@ -6,6 +6,7 @@ import {
   availableEcSchemes,
   evenNodeOptions,
   formatBytes,
+  formatLicenseTiB,
   splitsEvenly,
   POLICY_DC_COUNT,
   distributedPresets,
@@ -73,6 +74,7 @@ const TOOLS = [
     description:
       "Calculate net usable storage capacity for a Cloudian HyperStore cluster. " +
       "Returns raw capacity, post-policy capacity, and net writable capacity (after the 90% stop-write threshold). " +
+      "`to_license` is the net writable capacity in TiB, the unit HyperStore licenses are sold in; always quote it alongside the result. " +
       "Multi-DC policies require the same number of nodes in every data center: if `nodes` doesn't divide evenly " +
       "by the policy's DC count the result is `valid: false` with no capacity, and `suggestions` lists the nearest " +
       "valid node counts with their capacity. Never report capacity for an invalid configuration.",
@@ -255,6 +257,7 @@ function capacitySummary(r: ReturnType<typeof calculate>, u: DriveSizeUnit) {
     raw: formatBytes(r.rawBytes, u),
     after_policy: formatBytes(r.policyUsableBytes, u),
     net_usable: formatBytes(r.netUsableBytes, u),
+    to_license: formatLicenseTiB(r.netUsableBytes),
     efficiency_pct: Math.round(r.efficiency * 1000) / 10,
     dc_count: r.dcCount,
     nodes_per_dc: r.nodesPerDc,
@@ -449,6 +452,7 @@ async function toolCalculateExpansion(args: Record<string, unknown>, origin: str
           nodes_per_dc_added: a / plan.dc,
           total_nodes: plan.cNodes + a,
           net_usable_after: alt.after ? fmt(alt.after.net) : undefined,
+          to_license_after: alt.after ? formatLicenseTiB(alt.after.net) : undefined,
           gain: alt.after ? fmt(alt.gain) : undefined,
         };
       }),
@@ -474,6 +478,7 @@ async function toolCalculateExpansion(args: Record<string, unknown>, origin: str
       raw: fmt(before.rawBytes),
       after_policy: fmt(before.policyUsableBytes),
       net_usable: fmt(before.netUsableBytes),
+      to_license: formatLicenseTiB(before.netUsableBytes),
       efficiency_pct: Math.round(before.efficiency * 1000) / 10,
     },
     after: {
@@ -484,10 +489,12 @@ async function toolCalculateExpansion(args: Record<string, unknown>, origin: str
       raw: fmt(after.raw),
       after_policy: fmt(after.policy),
       net_usable: fmt(after.net),
+      to_license: formatLicenseTiB(after.net),
       efficiency_pct: Math.round(after.eff * 1000) / 10,
     },
     gain: {
       net_usable: fmt(x.gain),
+      to_license_additional: formatLicenseTiB(x.gain),
       pct: before.netUsableBytes > 0 ? Math.round((x.gain / before.netUsableBytes) * 100) : null,
     },
     writable_capacity_sources: {
@@ -556,6 +563,7 @@ function toolSizeToTarget(args: Record<string, unknown>, origin: string) {
     policy: POLICY_LABELS[o.input.policyType],
     scheme: o.scheme,
     net_usable: formatBytes(o.result.netUsableBytes, u),
+    to_license: formatLicenseTiB(o.result.netUsableBytes),
     above_target_pct: Math.round(o.overshoot * 100),
     raw: formatBytes(o.result.rawBytes, u),
     efficiency_pct: Math.round(o.result.efficiency * 1000) / 10,

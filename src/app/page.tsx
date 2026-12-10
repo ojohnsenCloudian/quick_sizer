@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRightIcon, InfoIcon, NetworkIcon } from "lucide-react";
 import { findConfigByCode } from "@/app/actions";
 import { useUnderline } from "@/components/use-underline";
+import { LicenseBadge } from "@/components/sizer-ui";
 import { calculate, EC_PRESETS, formatBytes, POLICY_MIN_NODES } from "@/lib/calculator";
 import { cn } from "@/lib/utils";
 
@@ -352,6 +353,7 @@ function QuickEstimate() {
         <div className="whitespace-nowrap text-[44px] font-semibold leading-[56px] tracking-[-0.035em] tabular-nums sm:text-[52px]">
           {result ? formatBytes(result.netUsableBytes, "TB") : "—"}
         </div>
+        {result && <LicenseBadge bytes={result.netUsableBytes} tone="dark" className="mb-1" />}
         <div className="flex h-2 w-60 overflow-hidden rounded-full bg-white/[0.12]">
           <div className="bg-brand transition-[width] duration-300" style={{ width: `${eff * 90}%` }} />
           <div className="bg-brand/40 transition-[width] duration-300" style={{ width: `${eff * 10}%` }} />

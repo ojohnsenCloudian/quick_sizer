@@ -2,6 +2,7 @@
 
 import { CheckIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatLicenseTiB } from "@/lib/calculator";
 
 export function InfoButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -144,5 +145,37 @@ export function NumberField({
         className
       )}
     />
+  );
+}
+
+/** "To license" figure: net usable in TiB, the unit HyperStore licenses are sold in. */
+export function LicenseBadge({
+  bytes,
+  tone = "light",
+  label = "To license",
+  extra,
+  className,
+}: {
+  bytes: number;
+  tone?: "light" | "dark";
+  label?: string;
+  /** Optional trailing text, e.g. "+786.00 TiB" for an expansion. */
+  extra?: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-7 w-fit max-w-full items-center gap-2 whitespace-nowrap rounded-lg border px-2.5 text-[13px] tabular-nums",
+        tone === "dark" ? "border-white/15 bg-white/[0.08] text-white" : "border-brand/50 bg-brand/[0.14] text-foreground",
+        className
+      )}
+    >
+      <span className={cn("text-[11px] font-semibold uppercase tracking-[0.05em]", tone === "dark" ? "text-white/60" : "text-[oklch(0.38_0.1_124)]")}>
+        {label}
+      </span>
+      <span className="font-semibold">{formatLicenseTiB(bytes)}</span>
+      {extra && <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-[oklch(0.38_0.1_124)]")}>{extra}</span>}
+    </span>
   );
 }

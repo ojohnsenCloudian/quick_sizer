@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { GaugeIcon } from "lucide-react";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
-import { InfoButton, Segmented, TipBox, WarningBox } from "@/components/sizer-ui";
+import { InfoButton, LicenseBadge, Segmented, TipBox, WarningBox } from "@/components/sizer-ui";
 import { cn } from "@/lib/utils";
 import {
   formatBytes,
@@ -71,6 +71,7 @@ export function ResultsPanel({
                 writable, at the 90% stop-write threshold{" "}
                 <InfoButton label="About the stop-write threshold" onClick={() => setShowStopTip((v) => !v)} />
               </div>
+              <LicenseBadge bytes={result.netUsableBytes} className="mt-2.5" />
             </div>
             {showStopTip && (
               <TipBox>

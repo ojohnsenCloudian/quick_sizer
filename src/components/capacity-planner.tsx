@@ -7,8 +7,8 @@ import { ArrowRightIcon, ShieldCheckIcon, SparkleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { useTrackSizing } from "@/lib/track";
-import { NumberField, WarningBox } from "@/components/sizer-ui";
-import { formatBytes, type DcCount } from "@/lib/calculator";
+import { LicenseBadge, NumberField, WarningBox } from "@/components/sizer-ui";
+import { formatBytes, formatLicenseTiB, type DcCount } from "@/lib/calculator";
 import { HARDWARE_MODELS, type DriveMedia, type FormFactor } from "@/lib/hardware";
 import {
   displayUnitFor,
@@ -427,6 +427,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                         </span>
                         <span className="whitespace-nowrap">│ target</span>
                       </div>
+                      <LicenseBadge bytes={o.result.netUsableBytes} className="mt-1" />
                     </div>
                     <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-[oklch(0.35_0.03_255)]">
                       <ShieldCheckIcon className="size-3.5 shrink-0 text-[oklch(0.45_0.12_124)]" />
@@ -499,6 +500,9 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                                 <span className="text-[oklch(0.45_0.12_124)]">+{Math.round(o.overshoot * 100)}%</span>
                               </span>
                               <span className="whitespace-nowrap">raw {fmt(o.result.rawBytes)}</span>
+                            </div>
+                            <div className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
+                              License <span className="font-semibold text-foreground">{formatLicenseTiB(o.result.netUsableBytes)}</span>
                             </div>
                           </div>
                           <div className="text-xs leading-4 text-muted-foreground">

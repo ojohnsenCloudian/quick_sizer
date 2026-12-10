@@ -357,6 +357,16 @@ export function calculate(input: CalculatorInput): CalculationResult {
   };
 }
 
+const TIB_FORMAT = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Licensable capacity: HyperStore licenses are sold in TiB, so this always reads in TiB
+ * (never scaled up to PiB), e.g. "1,862.65 TiB". Use it next to any net usable figure.
+ */
+export function formatLicenseTiB(bytes: number): string {
+  return `${TIB_FORMAT.format(bytes / BYTES_PER_TIB)} TiB`;
+}
+
 export function formatBytes(bytes: number, unit: DriveSizeUnit): string {
   if (unit === "TB") {
     if (bytes >= 1_000_000_000_000_000) {

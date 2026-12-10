@@ -9,7 +9,7 @@ import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LightbulbIcon, Link2Icon, Spa
 import { cn } from "@/lib/utils";
 import { ResultsPanel } from "@/components/results-panel";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
-import { InfoButton, NumberField, Segmented, StepBadge, TipBox, WarningBox } from "@/components/sizer-ui";
+import { InfoButton, LicenseBadge, NumberField, Segmented, StepBadge, TipBox, WarningBox } from "@/components/sizer-ui";
 import { SavedDialog, SavedInlineCard, type SavedInfo } from "@/components/saved-codes";
 import { saveConfig, updateConfig } from "@/app/actions";
 import { useSizerMode } from "@/lib/sizer-mode";
@@ -18,6 +18,7 @@ import { ModeToggle } from "@/components/mode-toggle";
 import {
   calculate,
   formatBytes,
+  formatLicenseTiB,
   availableEcSchemes,
   availablePolicies,
   evenNodeOptions,
@@ -722,6 +723,7 @@ export function CalculatorForm({
         </div>
         {result ? (
           <>
+            <LicenseBadge bytes={result.netUsableBytes} tone="dark" className="mb-1.5" />
             <div className="flex h-2 w-60 max-w-full overflow-hidden rounded-full bg-white/[0.12]">
               <div className="bg-brand transition-[width] duration-300" style={{ width: `${netPct}%` }} />
               <div className="bg-brand/40 transition-[width] duration-300" style={{ width: `${reservePct}%` }} />
@@ -849,7 +851,8 @@ export function CalculatorForm({
             {result && step < 4 && (
               <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap">
                 <span className="size-2 rounded-full bg-brand" />
-                Live estimate <strong className="text-foreground tabular-nums">{fmt(result.netUsableBytes)}</strong> usable
+                Live estimate <strong className="text-foreground tabular-nums">{fmt(result.netUsableBytes)}</strong> usable ·{" "}
+                <strong className="text-foreground tabular-nums">{formatLicenseTiB(result.netUsableBytes)}</strong> to license
               </span>
             )}
           </div>
@@ -1019,6 +1022,7 @@ export function CalculatorForm({
                     {result ? fmt(result.netUsableBytes) : "—"}
                   </div>
                   <div className="mt-1 text-[13px] text-muted-foreground">at the 90% stop-write threshold</div>
+                  {result && <LicenseBadge bytes={result.netUsableBytes} className="mt-3" />}
                 </div>
                 <Segmented options={UNITS} value={displayUnit} onChange={setDisplayUnit} buttonClassName="h-[26px]" />
               </div>

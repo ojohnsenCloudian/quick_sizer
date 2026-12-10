@@ -7,7 +7,7 @@ import { CheckIcon, InfoIcon, Link2Icon, RotateCcwIcon, TriangleAlertIcon } from
 
 import { cn } from "@/lib/utils";
 import { loadConfigByCode } from "@/app/actions";
-import { NumberField, WarningBox } from "@/components/sizer-ui";
+import { LicenseBadge, NumberField, WarningBox } from "@/components/sizer-ui";
 import { trackEvent, useTrackSizing } from "@/lib/track";
 import { ExpansionCompareChart } from "@/components/charts/ExpansionCompareChart";
 import { ExpansionSourceDonut } from "@/components/charts/ExpansionSourceDonut";
@@ -16,6 +16,7 @@ import {
   availablePolicies,
   evenNodeOptions,
   formatBytes,
+  formatLicenseTiB,
   isEcPolicy,
   DC_POLICIES,
   distributedPresets,
@@ -463,6 +464,12 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                 {gainRel >= 0 ? `${gainRel}% more` : `${-gainRel}% less`}
               </span>
             </div>
+            <LicenseBadge
+              bytes={after.net}
+              tone="dark"
+              extra={`${x.gain >= 0 ? "+" : "−"}${formatLicenseTiB(Math.abs(x.gain))}`}
+              className="mt-1.5"
+            />
             <div className="mt-2 flex h-2 w-60 max-w-full overflow-hidden rounded-full bg-white/[0.12]">
               <div className="bg-white/45 transition-[width] duration-300" style={{ width: `${todayPct}%` }} />
               <div className="bg-brand transition-[width] duration-300" style={{ width: `${gainPct}%` }} />
@@ -473,6 +480,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
           </>
         ) : before ? (
           <>
+            <LicenseBadge bytes={before.netUsableBytes} tone="dark" className="mb-1" />
             <div className="text-xs text-white/65">
               of {fmt(before.rawBytes)} raw · {plan.cNodes} nodes · {policyName(plan)}
             </div>
@@ -871,6 +879,27 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                     </div>
                     <div className="whitespace-nowrap text-xs text-[oklch(0.38_0.1_124)]">
                       {gainRel >= 0 ? `${gainRel}% more writable` : `${-gainRel}% less writable`}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 rounded-xl border border-brand/50 bg-brand/[0.08] px-3.5 py-3 text-xs">
+                  <div className="col-span-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-[oklch(0.38_0.1_124)]">
+                    To license (TiB)
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-muted-foreground">Today</div>
+                    <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums">{formatLicenseTiB(before.netUsableBytes)}</div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-muted-foreground">After</div>
+                    <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums">{formatLicenseTiB(after.net)}</div>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-muted-foreground">{x.gain >= 0 ? "Additional" : "Less"}</div>
+                    <div className="mt-0.5 truncate text-[13px] font-bold tabular-nums">
+                      {x.gain >= 0 ? "+" : "−"}
+                      {formatLicenseTiB(Math.abs(x.gain))}
                     </div>
                   </div>
                 </div>
