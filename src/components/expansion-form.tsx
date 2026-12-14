@@ -6,9 +6,10 @@ import { toast } from "sonner";
 import { CheckIcon, InfoIcon, Link2Icon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { useFeatures } from "@/components/feature-flags";
+import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { loadConfigByCode } from "@/app/actions";
-import { LicenseBadge, NumberField, WarningBox } from "@/components/sizer-ui";
+import { LicenseBadge, NumberField, ThroughputBadge, WarningBox } from "@/components/sizer-ui";
+import { formatGBps, perfBasisNote } from "@/lib/performance";
 import { trackEvent, useTrackSizing } from "@/lib/track";
 import { ExpansionCompareChart } from "@/components/charts/ExpansionCompareChart";
 import { ExpansionSourceDonut } from "@/components/charts/ExpansionSourceDonut";
@@ -31,6 +32,7 @@ import {
 } from "@/lib/calculator";
 import {
   computeExpansion,
+  expansionPerformance,
   currentClusterIssue,
   evenAddOptions,
   planToSearch,
@@ -183,6 +185,8 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
   const [shared, setShared] = useState(false);
 
   const x = computeExpansion(plan);
+  const perfMode = usePerfMode();
+  const perf = expansionPerformance(plan, x, perfMode);
   useTrackSizing("expansion", x.after ? planToSearch(plan) : null, { policy: plan.policy, nodes: plan.cNodes, added: plan.aNodes });
   const fmt = (b: number) => formatBytes(b, displayUnit);
   const set = (patch: Partial<ExpansionPlan>) => {
@@ -468,12 +472,14 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                 {gainRel >= 0 ? `${gainRel}% more` : `${-gainRel}% less`}
               </span>
             </div>
-            <LicenseBadge
-              bytes={after.net}
-              tone="dark"
-              extra={`${x.gain >= 0 ? "+" : "−"}${formatLicenseTiB(Math.abs(x.gain))}`}
-              className="mt-1.5"
-            />
+            <div className="mt-1.5 flex flex-col gap-1.5 lg:items-end">
+              <LicenseBadge bytes={after.net} tone="dark" extra={`${x.gain >= 0 ? "+" : "−"}${formatLicenseTiB(Math.abs(x.gain))}`} />
+              <ThroughputBadge
+                estimate={perf.after}
+                tone="dark"
+                extra={perf.after && perf.before ? `+${formatGBps(Math.max(0, perf.after.read - perf.before.read))} read` : undefined}
+              />
+            </div>
             <div className="mt-2 flex h-2 w-60 max-w-full overflow-hidden rounded-full bg-white/[0.12]">
               <div className="bg-white/45 transition-[width] duration-300" style={{ width: `${todayPct}%` }} />
               <div className="bg-brand transition-[width] duration-300" style={{ width: `${gainPct}%` }} />
@@ -484,7 +490,10 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
           </>
         ) : before ? (
           <>
-            <LicenseBadge bytes={before.netUsableBytes} tone="dark" className="mb-1" />
+            <div className="mb-1 flex flex-col gap-1.5 lg:items-end">
+              <LicenseBadge bytes={before.netUsableBytes} tone="dark" />
+              <ThroughputBadge estimate={perf.before} tone="dark" />
+            </div>
             <div className="text-xs text-white/65">
               of {fmt(before.rawBytes)} raw · {plan.cNodes} nodes · {policyName(plan)}
             </div>
@@ -907,6 +916,32 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                     </div>
                   </div>
                 </div>
+
+                {perf.before && perf.after && (
+                  <div title={perfBasisNote(perf.after)} className="grid grid-cols-3 gap-x-2 gap-y-1.5 rounded-xl border border-border bg-muted/50 px-3.5 py-3 text-xs">
+                    <div className="col-span-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">Est. throughput (HDD)</div>
+                    {(
+                      [
+                        ["Today", perf.before],
+                        ["After", perf.after],
+                      ] as const
+                    ).map(([label, e]) => (
+                      <div key={label} className="min-w-0">
+                        <div className="text-muted-foreground">{label}</div>
+                        <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums">R {formatGBps(e.read)}</div>
+                        <div className="truncate text-[13px] font-semibold tabular-nums">W {formatGBps(e.write)}</div>
+                      </div>
+                    ))}
+                    <div className="min-w-0">
+                      <div className="text-muted-foreground">Gain</div>
+                      <div className="mt-0.5 truncate text-[13px] font-bold tabular-nums">R +{formatGBps(Math.max(0, perf.after.read - perf.before.read))}</div>
+                      <div className="truncate text-[13px] font-bold tabular-nums">
+                        W {perf.after.write >= perf.before.write ? "+" : "−"}
+                        {formatGBps(Math.abs(perf.after.write - perf.before.write))}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <ExpansionCompareChart
                   formatValue={fmt}

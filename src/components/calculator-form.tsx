@@ -7,10 +7,11 @@ import { toast } from "sonner";
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LightbulbIcon, Link2Icon, SparkleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { useFeatures } from "@/components/feature-flags";
+import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { ResultsPanel } from "@/components/results-panel";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
-import { InfoButton, LicenseBadge, NumberField, Segmented, StepBadge, TipBox, WarningBox } from "@/components/sizer-ui";
+import { InfoButton, LicenseBadge, NumberField, Segmented, StepBadge, ThroughputBadge, TipBox, WarningBox } from "@/components/sizer-ui";
+import { estimatePerformance, formatGBps } from "@/lib/performance";
 import { SavedDialog, SavedInlineCard, type SavedInfo } from "@/components/saved-codes";
 import { saveConfig, updateConfig } from "@/app/actions";
 import { useSizerMode } from "@/lib/sizer-mode";
@@ -245,6 +246,8 @@ export function CalculatorForm({
   const step3Done =
     step2Done && (!isEc || ((input.ecK ?? 0) >= EC_MIN_K && (input.ecM ?? 0) >= EC_MIN_M));
   const result = step3Done ? calculate(input) : null;
+  const perfMode = usePerfMode();
+  const perf = result ? estimatePerformance(input.nodes, input.drivesPerNode, input, perfMode) : null;
   const fmt = (bytes: number) => formatBytes(bytes, displayUnit);
 
   // Usage analytics: each distinct, completed configuration counts once per visit.
@@ -727,7 +730,10 @@ export function CalculatorForm({
         </div>
         {result ? (
           <>
-            <LicenseBadge bytes={result.netUsableBytes} tone="dark" className="mb-1.5" />
+            <div className="mb-1.5 flex flex-col gap-1.5 lg:items-end">
+              <LicenseBadge bytes={result.netUsableBytes} tone="dark" />
+              <ThroughputBadge estimate={perf} tone="dark" />
+            </div>
             <div className="flex h-2 w-60 max-w-full overflow-hidden rounded-full bg-white/[0.12]">
               <div className="bg-brand transition-[width] duration-300" style={{ width: `${netPct}%` }} />
               <div className="bg-brand/40 transition-[width] duration-300" style={{ width: `${reservePct}%` }} />
@@ -857,6 +863,12 @@ export function CalculatorForm({
                 <span className="size-2 rounded-full bg-brand" />
                 Live estimate <strong className="text-foreground tabular-nums">{fmt(result.netUsableBytes)}</strong> usable ·{" "}
                 <strong className="text-foreground tabular-nums">{formatLicenseTiB(result.netUsableBytes)}</strong> to license
+                {perf && (
+                  <>
+                    {" "}
+                    · <strong className="text-foreground tabular-nums">{formatGBps(perf.read)}</strong> read
+                  </>
+                )}
               </span>
             )}
           </div>
@@ -1031,7 +1043,12 @@ export function CalculatorForm({
                     {result ? fmt(result.netUsableBytes) : "—"}
                   </div>
                   <div className="mt-1 text-[13px] text-muted-foreground">at the 90% stop-write threshold</div>
-                  {result && <LicenseBadge bytes={result.netUsableBytes} className="mt-3" />}
+                  {result && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      <LicenseBadge bytes={result.netUsableBytes} />
+                      <ThroughputBadge estimate={perf} />
+                    </div>
+                  )}
                 </div>
                 <Segmented options={UNITS} value={displayUnit} onChange={setDisplayUnit} buttonClassName="h-[26px]" />
               </div>

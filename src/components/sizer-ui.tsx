@@ -3,6 +3,7 @@
 import { CheckIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatLicenseTiB } from "@/lib/calculator";
+import { formatGBps, perfBasisNote, type PerformanceEstimate } from "@/lib/performance";
 
 export function InfoButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -175,6 +176,46 @@ export function LicenseBadge({
         {label}
       </span>
       <span className="font-semibold">{formatLicenseTiB(bytes)}</span>
+      {extra && <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-[oklch(0.38_0.1_124)]")}>{extra}</span>}
+    </span>
+  );
+}
+
+/** Estimated S3 throughput (HDD), shown next to the capacity result. The tooltip says how it was worked out. */
+export function ThroughputBadge({
+  estimate,
+  tone = "light",
+  label = "Est. throughput",
+  extra,
+  className,
+}: {
+  estimate: PerformanceEstimate | null;
+  tone?: "light" | "dark";
+  label?: string;
+  /** Optional trailing text, e.g. "+2.0 GB/s read" for an expansion. */
+  extra?: string;
+  className?: string;
+}) {
+  if (!estimate) return null;
+  return (
+    <span
+      title={perfBasisNote(estimate)}
+      className={cn(
+        "inline-flex h-7 w-fit max-w-full cursor-help items-center gap-2 whitespace-nowrap rounded-lg border px-2.5 text-[13px] tabular-nums",
+        tone === "dark" ? "border-white/15 bg-white/[0.08] text-white" : "border-border bg-muted/60 text-foreground",
+        className
+      )}
+    >
+      <span className={cn("text-[11px] font-semibold uppercase tracking-[0.05em]", tone === "dark" ? "text-white/60" : "text-muted-foreground")}>
+        {label}
+      </span>
+      <span>
+        <span className={tone === "dark" ? "text-white/60" : "text-muted-foreground"}>R</span>{" "}
+        <span className="font-semibold">{formatGBps(estimate.read)}</span>
+        <span className={tone === "dark" ? "text-white/40" : "text-muted-foreground/60"}> · </span>
+        <span className={tone === "dark" ? "text-white/60" : "text-muted-foreground"}>W</span>{" "}
+        <span className="font-semibold">{formatGBps(estimate.write)}</span>
+      </span>
       {extra && <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-[oklch(0.38_0.1_124)]")}>{extra}</span>}
     </span>
   );

@@ -1,3 +1,4 @@
+import { combinePerformance, estimatePerformance, type PerfMode } from "@/lib/performance";
 import {
   availableEcSchemes,
   availablePolicies,
@@ -284,4 +285,14 @@ export function planFromParams(sp: Params): ExpansionPlan | null {
     nEcK,
     nEcM,
   };
+}
+
+/** Estimated throughput today and after the expansion. Existing and new nodes are rated by their own drive counts. */
+export function expansionPerformance(plan: ExpansionPlan, x: ReturnType<typeof computeExpansion>, mode: PerfMode) {
+  const pol = { policyType: plan.policy, rfCopies: plan.rfCopies, rfCopiesDc1: plan.rfDc1, rfCopiesDc2: plan.rfDc2 };
+  const before = x.before ? estimatePerformance(plan.cNodes, plan.cDrives, { ...pol, ecK: plan.ecK, ecM: plan.ecM }, mode) : null;
+  const afterPol = { ...pol, ecK: x.nK, ecM: x.nM };
+  const existing = x.after ? estimatePerformance(plan.cNodes, plan.cDrives, afterPol, mode) : null;
+  const after = existing ? combinePerformance(existing, estimatePerformance(plan.aNodes, plan.aDrives, afterPol, mode)) : null;
+  return { before, after };
 }

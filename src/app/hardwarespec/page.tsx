@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WarningBox } from "@/components/sizer-ui";
+import { usePerfMode } from "@/components/feature-flags";
+import { estimatePerformance, formatGBps, perfBasisNote } from "@/lib/performance";
 import { hardwareModel, type DriveMedia as DriveType, type FormFactor, type HardwareId } from "@/lib/hardware";
 
 
@@ -155,6 +157,9 @@ export default function HardwareSpecPage() {
   const drives = spec.driveCounts.includes(drivesChoice) ? drivesChoice : spec.driveCounts[spec.driveCounts.length - 1];
   const perChassis = spec.nodesPerChassis;
   const rawTb = nodes * drives * size;
+  const perfMode = usePerfMode();
+  // No protection policy is chosen here, so writes are shown before any policy overhead.
+  const perf = driveType === "hdd" ? estimatePerformance(nodes, drives, null, perfMode) : null;
   const nodeHint =
     nodes % perChassis !== 0
       ? `A 4U chassis holds ${perChassis} nodes; use an even node count`
@@ -441,6 +446,30 @@ export default function HardwareSpecPage() {
               {nodes} nodes × {drives} drives × {size} TB
               {perChassis > 1 && nodes % perChassis === 0 && ` · ${nodes / perChassis} chassis`}
             </div>
+          </div>
+          <div title={perf ? perfBasisNote(perf) : undefined} className="flex flex-col gap-1 rounded-xl bg-muted/60 px-3.5 py-3">
+            <div className="text-xs text-muted-foreground">Est. throughput</div>
+            {perf ? (
+              <>
+                <div className="flex items-baseline gap-3 tabular-nums">
+                  <span className="text-[19px] font-semibold tracking-[-0.02em]">
+                    <span className="text-xs font-medium text-muted-foreground">Read </span>
+                    {formatGBps(perf.read)}
+                  </span>
+                  <span className="text-[19px] font-semibold tracking-[-0.02em]">
+                    <span className="text-xs font-medium text-muted-foreground">Write </span>
+                    {formatGBps(perf.write)}
+                  </span>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {formatGBps(perf.readPerNode)} read, {formatGBps(perf.writePerNode)} write per node
+                  {perf.basis === "measured" ? " · tested" : " · estimated"}
+                  {perfMode === "policy" && ". Writes drop once a protection policy is applied."}
+                </div>
+              </>
+            ) : (
+              <div className="text-xs text-muted-foreground">No figures for flash nodes yet.</div>
+            )}
           </div>
           <Link
             href={sizerHref}

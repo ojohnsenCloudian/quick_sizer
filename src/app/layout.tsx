@@ -4,7 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { SiteNav } from "@/components/site-nav";
 import { TrackView } from "@/components/track-view";
 import { FeatureFlagsProvider } from "@/components/feature-flags";
-import { getFeatureFlags } from "@/lib/features";
+import { getFeatureFlags, getPerfMode } from "@/lib/features";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -33,14 +33,14 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const flags = await getFeatureFlags();
+  const [flags, perfMode] = await Promise.all([getFeatureFlags(), getPerfMode()]);
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full scroll-smooth antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <FeatureFlagsProvider flags={flags}>
+        <FeatureFlagsProvider flags={flags} perfMode={perfMode}>
           <SiteNav />
           <TrackView />
           {children}

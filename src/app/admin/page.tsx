@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/admin-auth";
-import { logoutAction, setFeatureAction } from "@/app/admin/actions";
-import { getFeatureFlags } from "@/lib/features";
+import { logoutAction, setFeatureAction, setPerfModeAction } from "@/app/admin/actions";
+import { getFeatureFlags, getPerfMode } from "@/lib/features";
+import { PERF_REFERENCES, type PerfMode } from "@/lib/performance";
 import { FEATURES } from "@/lib/feature-list";
 import { prisma } from "@/lib/db";
 import { POLICY_LABELS, type PolicyType } from "@/lib/calculator";
@@ -48,8 +49,9 @@ export default async function AdminPage() {
   const day7 = new Date(now.getTime() - 7 * 86400_000);
   const day30 = new Date(now.getTime() - 30 * 86400_000);
 
-  const [flags, configs, totalPageViews, weekPageViews, pageViewsByPath] = await Promise.all([
+  const [flags, perfMode, configs, totalPageViews, weekPageViews, pageViewsByPath] = await Promise.all([
     getFeatureFlags(),
+    getPerfMode(),
     prisma.config.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.pageView.count(),
     prisma.pageView.count({ where: { createdAt: { gte: day7 } } }),
@@ -145,6 +147,59 @@ export default async function AdminPage() {
               );
             })}
           </ul>
+        </CardContent>
+      </Card>
+
+      {/* Performance estimate scaling */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Performance estimates</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            How the read and write throughput shown with every result is worked out. Applies to the sizer, planner, Expand, Hardware and MCP.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(
+              [
+                ["as-is", "Figures as measured", "The test figures are client throughput. The protection policy does not change the estimate."],
+                ["policy", "Scale writes by policy", "The test figures are raw disk throughput. Writes are divided by the policy's write overhead: ×3 for RF3, ×1.5 for EC 4+2, twice that for replicated EC. Reads are unchanged."],
+              ] as [PerfMode, string, string][]
+            ).map(([mode, title, text]) => {
+              const selected = perfMode === mode;
+              return (
+                <form key={mode} action={setPerfModeAction}>
+                  <input type="hidden" name="mode" value={mode} />
+                  <button
+                    type="submit"
+                    aria-pressed={selected}
+                    disabled={selected}
+                    className={`flex h-full w-full flex-col gap-1 rounded-xl border-[1.5px] px-4 py-3 text-left transition-colors ${selected ? "border-primary bg-primary/[0.06]" : "border-border hover:border-primary/40"}`}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      <span className={`inline-flex size-4 items-center justify-center rounded-full border-[1.5px] ${selected ? "border-primary" : "border-muted-foreground/40"}`}>
+                        {selected && <span className="size-2 rounded-full bg-primary" />}
+                      </span>
+                      {title}
+                      {selected && <span className="ml-auto text-xs font-medium text-muted-foreground">In use</span>}
+                    </span>
+                    <span className="text-xs leading-[17px] text-muted-foreground">{text}</span>
+                  </button>
+                </form>
+              );
+            })}
+          </div>
+          <div className="rounded-lg bg-muted/60 px-4 py-3 text-xs leading-5 text-muted-foreground">
+            <span className="font-semibold text-foreground">Reference figures (HDD, per node):</span>{" "}
+            {PERF_REFERENCES.map((r, i) => (
+              <span key={r.drives}>
+                {i > 0 && "; "}
+                {r.label}: {((r.readMBps * r.drives) / 1000).toFixed(2)} GB/s read, {((r.writeMBps * r.drives) / 1000).toFixed(2)} GB/s write
+                ({r.readMBps.toFixed(0)} / {r.writeMBps.toFixed(0)} MB/s per drive)
+              </span>
+            ))}
+            . Other drive counts blend the per-drive rate between the two. Flash nodes have no figures yet. Defined in src/lib/performance.ts.
+          </div>
         </CardContent>
       </Card>
 

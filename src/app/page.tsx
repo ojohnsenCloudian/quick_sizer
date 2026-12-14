@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { ArrowRightIcon, InfoIcon, NetworkIcon } from "lucide-react";
 import { findConfigByCode } from "@/app/actions";
 import { useUnderline } from "@/components/use-underline";
-import { LicenseBadge } from "@/components/sizer-ui";
+import { LicenseBadge, ThroughputBadge } from "@/components/sizer-ui";
+import { estimatePerformance } from "@/lib/performance";
 import { calculate, EC_PRESETS, formatBytes, POLICY_MIN_NODES } from "@/lib/calculator";
 import { cn } from "@/lib/utils";
-import { useFeatures } from "@/components/feature-flags";
+import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { isPathEnabled } from "@/lib/feature-list";
 
 const VERBS = [
@@ -307,7 +308,8 @@ function quickEstimate(nodes: number, drives: number, size: number) {
     : ec
       ? `erasure coding ${scheme.label}`
       : "replication RF3 (erasure coding needs 6+ nodes here)";
-  return { result, schemeText, ec, scheme };
+  const policy = { policyType: ec ? ("EC_1DC" as const) : ("RF_1DC" as const), rfCopies: 3, ecK: scheme?.k, ecM: scheme?.m };
+  return { result, schemeText, ec, scheme, policy };
 }
 
 function QuickEstimate() {
@@ -317,7 +319,9 @@ function QuickEstimate() {
   const n = Math.floor(Number(nodes)) || 0;
   const d = Math.floor(Number(drives)) || 0;
   const s = Number(size) || 0;
-  const { result, schemeText } = quickEstimate(n, d, s);
+  const { result, schemeText, policy } = quickEstimate(n, d, s);
+  const perfMode = usePerfMode();
+  const perf = result ? estimatePerformance(n, d, policy, perfMode) : null;
   const eff = result?.efficiency ?? 0;
   const raw = n * d * s * 1e12;
 
@@ -366,7 +370,12 @@ function QuickEstimate() {
         <div className="whitespace-nowrap text-[44px] font-semibold leading-[56px] tracking-[-0.035em] tabular-nums sm:text-[52px]">
           {result ? formatBytes(result.netUsableBytes, "TB") : "—"}
         </div>
-        {result && <LicenseBadge bytes={result.netUsableBytes} tone="dark" className="mb-1" />}
+        {result && (
+          <div className="mb-1 flex flex-col gap-1.5 md:items-end">
+            <LicenseBadge bytes={result.netUsableBytes} tone="dark" />
+            <ThroughputBadge estimate={perf} tone="dark" />
+          </div>
+        )}
         <div className="flex h-2 w-60 overflow-hidden rounded-full bg-white/[0.12]">
           <div className="bg-brand transition-[width] duration-300" style={{ width: `${eff * 90}%` }} />
           <div className="bg-brand/40 transition-[width] duration-300" style={{ width: `${eff * 10}%` }} />

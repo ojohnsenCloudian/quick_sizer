@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { setAdminCookie, clearAdminCookie, requireAdmin } from "@/lib/admin-auth";
-import { setFeature } from "@/lib/features";
+import { setFeature, setPerfMode } from "@/lib/features";
 import { FEATURES } from "@/lib/feature-list";
 
 export async function loginAction(_prev: { error?: string } | null, formData: FormData) {
@@ -35,5 +35,14 @@ export async function setFeatureAction(formData: FormData) {
   if (!feature) return;
   await setFeature(feature.key, enabled);
   // Nav, home page and every gated route read the flags in the root layout.
+  revalidatePath("/", "layout");
+}
+
+/** Choose how throughput estimates are scaled across every calculator. */
+export async function setPerfModeAction(formData: FormData) {
+  await requireAdmin();
+  const mode = formData.get("mode");
+  if (mode !== "as-is" && mode !== "policy") return;
+  await setPerfMode(mode);
   revalidatePath("/", "layout");
 }

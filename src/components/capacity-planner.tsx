@@ -7,7 +7,9 @@ import { ArrowRightIcon, ShieldCheckIcon, SparkleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { useTrackSizing } from "@/lib/track";
-import { LicenseBadge, NumberField, WarningBox } from "@/components/sizer-ui";
+import { LicenseBadge, NumberField, ThroughputBadge, WarningBox } from "@/components/sizer-ui";
+import { usePerfMode } from "@/components/feature-flags";
+import { estimatePerformance, formatGBps, perfBasisNote } from "@/lib/performance";
 import { formatBytes, formatLicenseTiB, type DcCount } from "@/lib/calculator";
 import { HARDWARE_MODELS, type DriveMedia, type FormFactor } from "@/lib/hardware";
 import {
@@ -168,6 +170,10 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
   const [showAll, setShowAll] = useState(false);
 
   const options = useMemo(() => planOptions(q), [q]);
+  const perfMode = usePerfMode();
+  // Throughput figures exist for HDD nodes only.
+  const perfOf = (o: (typeof options)[number]) =>
+    o.model.media === "hdd" ? estimatePerformance(o.input.nodes, o.input.drivesPerNode, o.input, perfMode) : null;
   const best = useMemo(() => highlights(options), [options]);
   const sorted = useMemo(() => sortOptions(options, sort), [options, sort]);
   useTrackSizing("plan", options.length > 0 ? queryToSearch(q) : null, { target: q.target, unit: q.unit, dc: q.dc, options: options.length });
@@ -427,7 +433,10 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                         </span>
                         <span className="whitespace-nowrap">│ target</span>
                       </div>
-                      <LicenseBadge bytes={o.result.netUsableBytes} className="mt-1" />
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        <LicenseBadge bytes={o.result.netUsableBytes} />
+                        <ThroughputBadge estimate={perfOf(o)} />
+                      </div>
                     </div>
                     <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-[oklch(0.35_0.03_255)]">
                       <ShieldCheckIcon className="size-3.5 shrink-0 text-[oklch(0.45_0.12_124)]" />
@@ -504,6 +513,15 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                             <div className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
                               License <span className="font-semibold text-foreground">{formatLicenseTiB(o.result.netUsableBytes)}</span>
                             </div>
+                            {(() => {
+                              const e = perfOf(o);
+                              return e ? (
+                                <div title={perfBasisNote(e)} className="cursor-help whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
+                                  R <span className="font-semibold text-foreground">{formatGBps(e.read)}</span> · W{" "}
+                                  <span className="font-semibold text-foreground">{formatGBps(e.write)}</span>
+                                </div>
+                              ) : null;
+                            })()}
                           </div>
                           <div className="text-xs leading-4 text-muted-foreground">
                             {o.siteLoss ? `${o.tolerates} nodes or a site` : `${o.tolerates} node failures`}

@@ -1,5 +1,7 @@
 import { type NextRequest } from "next/server";
-import { getFeatureFlags } from "@/lib/features";
+import { getFeatureFlags, getPerfMode } from "@/lib/features";
+import { estimatePerformance, expansionThroughputNote, formatGBps, perfBasisNote, type PerfMode, type PerformanceEstimate } from "@/lib/performance";
+import { expansionPerformance } from "@/lib/expansion";
 import { getBaseUrl } from "@/lib/base-url";
 import {
   calculate,
@@ -76,6 +78,7 @@ const TOOLS = [
       "Calculate net usable storage capacity for a Cloudian HyperStore cluster. " +
       "Returns raw capacity, post-policy capacity, and net writable capacity (after the 90% stop-write threshold). " +
       "`to_license` is the net writable capacity in TiB, the unit HyperStore licenses are sold in; always quote it alongside the result. " +
+      "`estimated_throughput` is an estimated read and write GB/s for HDD nodes from Cloudian test figures; present it as an estimate. " +
       "Multi-DC policies require the same number of nodes in every data center: if `nodes` doesn't divide evenly " +
       "by the policy's DC count the result is `valid: false` with no capacity, and `suggestions` lists the nearest " +
       "valid node counts with their capacity. Never report capacity for an invalid configuration.",
@@ -253,7 +256,18 @@ function unevenSplit(nodes: number, dcCount: Dc) {
   };
 }
 
-function capacitySummary(r: ReturnType<typeof calculate>, u: DriveSizeUnit) {
+/** Estimated throughput block for MCP answers; HDD figures, so callers skip it for flash. */
+function throughputJson(e: PerformanceEstimate | null) {
+  if (!e) return undefined;
+  return {
+    read: formatGBps(e.read),
+    write: formatGBps(e.write),
+    ...(e.mixed ? {} : { per_node: `${formatGBps(e.readPerNode)} read, ${formatGBps(e.writePerNode)} write` }),
+    basis: perfBasisNote(e),
+  };
+}
+
+function capacitySummary(r: ReturnType<typeof calculate>, u: DriveSizeUnit, input: CalculatorInput, mode: PerfMode) {
   return {
     raw: formatBytes(r.rawBytes, u),
     after_policy: formatBytes(r.policyUsableBytes, u),
@@ -262,6 +276,7 @@ function capacitySummary(r: ReturnType<typeof calculate>, u: DriveSizeUnit) {
     efficiency_pct: Math.round(r.efficiency * 1000) / 10,
     dc_count: r.dcCount,
     nodes_per_dc: r.nodesPerDc,
+    estimated_throughput: throughputJson(estimatePerformance(input.nodes, input.drivesPerNode, input, mode)),
   };
 }
 
@@ -272,7 +287,7 @@ function withNodes(input: CalculatorInput, nodes: number): CalculatorInput {
   return keep ? { ...input, nodes } : { ...input, nodes, ecK: fits[0].k, ecM: fits[0].m };
 }
 
-function toolCalculateCapacity(args: Record<string, unknown>) {
+function toolCalculateCapacity(args: Record<string, unknown>, mode: PerfMode) {
   const input: CalculatorInput = {
     nodes: Number(args.nodes),
     drivesPerNode: Number(args.drivesPerNode),
@@ -311,7 +326,7 @@ function toolCalculateCapacity(args: Record<string, unknown>) {
           nodes,
           nodes_per_dc: nodes / dcCount,
           ...(alt.ecK !== input.ecK || alt.ecM !== input.ecM ? { ec_scheme: `${alt.ecK}+${alt.ecM}` } : {}),
-          result: capacitySummary(r, u),
+          result: capacitySummary(r, u, alt, mode),
           warnings: r.warnings,
         };
       }),
@@ -319,7 +334,7 @@ function toolCalculateCapacity(args: Record<string, unknown>) {
   }
 
   const r = calculate(input);
-  return { valid: true, ...base, result: capacitySummary(r, u), warnings: r.warnings };
+  return { valid: true, ...base, result: capacitySummary(r, u, input, mode), warnings: r.warnings };
 }
 
 function toolListPolicies(args: Record<string, unknown>) {
@@ -363,7 +378,7 @@ function toolListEcSchemes(args: Record<string, unknown>) {
   };
 }
 
-async function toolCalculateExpansion(args: Record<string, unknown>, origin: string) {
+async function toolCalculateExpansion(args: Record<string, unknown>, origin: string, mode: PerfMode) {
   const n = (v: unknown) => (v != null && v !== "" ? Number(v) : undefined);
   let plan: ExpansionPlan = { ...EMPTY_PLAN };
 
@@ -417,6 +432,7 @@ async function toolCalculateExpansion(args: Record<string, unknown>, origin: str
   const u = plan.unit;
   const fmt = (b: number) => formatBytes(b, u);
   const x = computeExpansion(plan);
+  const perf = expansionPerformance(plan, x, mode);
   const current = {
     nodes: plan.cNodes,
     drives_per_node: plan.cDrives,
@@ -481,6 +497,7 @@ async function toolCalculateExpansion(args: Record<string, unknown>, origin: str
       net_usable: fmt(before.netUsableBytes),
       to_license: formatLicenseTiB(before.netUsableBytes),
       efficiency_pct: Math.round(before.efficiency * 1000) / 10,
+      estimated_throughput: throughputJson(perf.before),
     },
     after: {
       nodes: x.totalNodes,
@@ -492,10 +509,12 @@ async function toolCalculateExpansion(args: Record<string, unknown>, origin: str
       net_usable: fmt(after.net),
       to_license: formatLicenseTiB(after.net),
       efficiency_pct: Math.round(after.eff * 1000) / 10,
+      estimated_throughput: throughputJson(perf.after),
     },
     gain: {
       net_usable: fmt(x.gain),
       to_license_additional: formatLicenseTiB(x.gain),
+      throughput: expansionThroughputNote(perf.before, perf.after),
       pct: before.netUsableBytes > 0 ? Math.round((x.gain / before.netUsableBytes) * 100) : null,
     },
     writable_capacity_sources: {
@@ -518,7 +537,7 @@ async function toolCalculateExpansion(args: Record<string, unknown>, origin: str
   });
 }
 
-function toolSizeToTarget(args: Record<string, unknown>, origin: string) {
+function toolSizeToTarget(args: Record<string, unknown>, origin: string, mode: PerfMode) {
   const target = Number(args.targetCapacity);
   if (!Number.isFinite(target) || target <= 0) return errContent("targetCapacity must be a positive number.");
   const unit = (TARGET_UNITS.includes(args.targetUnit as TargetUnit) ? args.targetUnit : "PB") as TargetUnit;
@@ -569,6 +588,8 @@ function toolSizeToTarget(args: Record<string, unknown>, origin: string) {
     raw: formatBytes(o.result.rawBytes, u),
     efficiency_pct: Math.round(o.result.efficiency * 1000) / 10,
     survives: toleranceText(o),
+    estimated_throughput:
+      o.model.media === "hdd" ? throughputJson(estimatePerformance(o.input.nodes, o.input.drivesPerNode, o.input, mode)) : "no figures for flash nodes yet",
     url: `${origin}${sizerHref(o)}`,
   });
   const limit = Math.min(Math.max(Math.floor(Number(args.limit ?? 5)) || 5, 1), 25);
@@ -586,7 +607,7 @@ function toolSizeToTarget(args: Record<string, unknown>, origin: string) {
   });
 }
 
-async function toolGetSavedSizing(args: Record<string, unknown>) {
+async function toolGetSavedSizing(args: Record<string, unknown>, mode: PerfMode) {
   const code = String(args.code ?? "").replace(/\D/g, "").slice(0, 6);
   if (code.length !== 6) return errContent("Code must be exactly 6 digits.");
 
@@ -610,7 +631,7 @@ async function toolGetSavedSizing(args: Record<string, unknown>) {
       drive_size: `${config.driveSize} ${config.driveSizeUnit}`,
     },
     policy: POLICY_LABELS[config.policyType as PolicyType],
-    result: capacitySummary(r, u),
+    result: capacitySummary(r, u, input, mode),
     warnings: r.warnings,
     notes: config.notes ?? undefined,
     url: `https://configurator.storio.dev/c/${config.token}`,
@@ -697,20 +718,21 @@ export async function POST(request: NextRequest) {
     if (typeof name === "string") await recordMcpCall(request.headers.get("authorization") ?? "", name.slice(0, 60));
     if (hidden.has(name)) return ok(id, errContent(`Unknown tool: ${name}`));
 
+    const perfMode = await getPerfMode();
     try {
       let result: unknown;
       if (name === "calculate_capacity") {
-        result = textContent(toolCalculateCapacity(args));
+        result = textContent(toolCalculateCapacity(args, perfMode));
       } else if (name === "list_policies") {
         result = textContent(toolListPolicies(args));
       } else if (name === "list_ec_schemes") {
         result = textContent(toolListEcSchemes(args));
       } else if (name === "calculate_expansion") {
-        result = await toolCalculateExpansion(args, getBaseUrl(request));
+        result = await toolCalculateExpansion(args, getBaseUrl(request), perfMode);
       } else if (name === "size_to_target") {
-        result = toolSizeToTarget(args, getBaseUrl(request));
+        result = toolSizeToTarget(args, getBaseUrl(request), perfMode);
       } else if (name === "get_saved_sizing") {
-        result = await toolGetSavedSizing(args);
+        result = await toolGetSavedSizing(args, perfMode);
       } else {
         return ok(id, errContent(`Unknown tool: ${name}`));
       }

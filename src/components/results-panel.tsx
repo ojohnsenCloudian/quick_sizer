@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { GaugeIcon } from "lucide-react";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
-import { InfoButton, LicenseBadge, Segmented, TipBox, WarningBox } from "@/components/sizer-ui";
+import { InfoButton, LicenseBadge, Segmented, ThroughputBadge, TipBox, WarningBox } from "@/components/sizer-ui";
+import { usePerfMode } from "@/components/feature-flags";
+import { estimatePerformance } from "@/lib/performance";
 import { cn } from "@/lib/utils";
 import {
   formatBytes,
@@ -37,6 +39,8 @@ export function ResultsPanel({
   const [localUnit, setLocalUnit] = useState<DriveSizeUnit>(input.driveSizeUnit);
   const [showStopTip, setShowStopTip] = useState(false);
   const unit = controlledUnit ?? localUnit;
+  const perfMode = usePerfMode();
+  const perf = result ? estimatePerformance(input.nodes, input.drivesPerNode, input, perfMode) : null;
   const setUnit = onDisplayUnitChange ?? setLocalUnit;
 
   return (
@@ -71,7 +75,10 @@ export function ResultsPanel({
                 writable, at the 90% stop-write threshold{" "}
                 <InfoButton label="About the stop-write threshold" onClick={() => setShowStopTip((v) => !v)} />
               </div>
-              <LicenseBadge bytes={result.netUsableBytes} className="mt-2.5" />
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                <LicenseBadge bytes={result.netUsableBytes} />
+                <ThroughputBadge estimate={perf} />
+              </div>
             </div>
             {showStopTip && (
               <TipBox>
