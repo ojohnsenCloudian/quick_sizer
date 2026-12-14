@@ -22,6 +22,7 @@ import {
 } from "@/lib/calculator";
 import { computeExpansion, EMPTY_PLAN } from "@/lib/expansion";
 import { cn } from "@/lib/utils";
+import { useFeatures } from "@/components/feature-flags";
 
 const TOC = [
   ["getting-started", "Getting started"],
@@ -165,6 +166,7 @@ function Switch({ on, onToggle, label }: { on: boolean; onToggle: () => void; la
 // ── page ─────────────────────────────────────────────────────────────────────
 
 export function HelpGuide() {
+  const features = useFeatures();
   const [active, setActive] = useState(0);
 
   // Scroll-spy: the last section whose top has passed under the sticky bar is current.
@@ -278,9 +280,13 @@ export function HelpGuide() {
           intro={
             <>
               The{" "}
-              <Link href="/expansion" className="font-semibold underline underline-offset-[3px]">
-                Expand
-              </Link>{" "}
+              {features.expansion ? (
+                <Link href="/expansion" className="font-semibold underline underline-offset-[3px]">
+                  Expand
+                </Link>
+              ) : (
+                <span className="font-semibold">Expand</span>
+              )}{" "}
               tool compares a cluster you run today with the same cluster after adding nodes. Describe what you have, add
               what you plan to buy, and read the gain. New nodes may have a different drive count or size than the existing
               ones.
@@ -721,6 +727,7 @@ function SchemeGrid() {
 const DEMO_CURRENT = { cNodes: 9, cDrives: 12, cSize: 16, ecK: 4, ecM: 2 };
 
 function ExpansionDemo() {
+  const features = useFeatures();
   const [addNodes, setAddNodes] = useState("6");
   const [addSize, setAddSize] = useState("20");
   const [wider, setWider] = useState(true);
@@ -786,13 +793,15 @@ function ExpansionDemo() {
           </span>
           <Switch on={wider && !!sug} onToggle={() => setWider((w) => !w)} label="Move to a wider EC scheme" />
         </div>
-        <Link
-          href="/expansion"
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[9px] bg-primary text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
-        >
-          Open the expansion calculator
-          <ArrowRightIcon className="size-3.5" />
-        </Link>
+        {features.expansion && (
+          <Link
+            href="/expansion"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[9px] bg-primary text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
+          >
+            Open the expansion calculator
+            <ArrowRightIcon className="size-3.5" />
+          </Link>
+        )}
       </div>
     </div>
   );

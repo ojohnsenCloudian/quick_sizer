@@ -7,8 +7,10 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { findConfigByCode } from "@/app/actions";
 import { cn } from "@/lib/utils";
 import { useUnderline } from "@/components/use-underline";
+import { useFeatures } from "@/components/feature-flags";
+import { isPathEnabled } from "@/lib/feature-list";
 
-const TOOLS = [
+const ALL_TOOLS = [
   {
     label: "Size",
     href: "/new",
@@ -40,17 +42,16 @@ const NO_TOOL_DESC = "Pick a tool, or read on below.";
 
 const HELP = { label: "Help", href: "/help" };
 
+type Tool = (typeof ALL_TOOLS)[number];
+
 /** Which tool is active, and whether this page is headed by the big headline nav. */
-function routeInfo(pathname: string): { active: number; headline: boolean } {
-  if (pathname.startsWith("/new")) return { active: 0, headline: true };
-  if (pathname.startsWith("/expansion")) return { active: 1, headline: true };
-  if (pathname.startsWith("/hardwarespec")) return { active: 2, headline: true };
-  if (pathname.startsWith("/kvcache")) return { active: 3, headline: true };
-  if (pathname.startsWith("/mcp")) return { active: 4, headline: true };
+function routeInfo(pathname: string, tools: readonly Tool[]): { active: number; headline: boolean } {
+  const i = tools.findIndex((t) => pathname.startsWith(t.href));
+  if (i >= 0) return { active: i, headline: true };
   // Help is headed by the headline too, with no tool selected.
   if (pathname.startsWith("/help")) return { active: -1, headline: true };
   // A saved sizing is still the sizer, just without the big headline.
-  if (pathname.startsWith("/c/")) return { active: 0, headline: false };
+  if (pathname.startsWith("/c/")) return { active: tools.findIndex((t) => t.href === "/new"), headline: false };
   return { active: -1, headline: false };
 }
 
@@ -61,7 +62,9 @@ function routeInfo(pathname: string): { active: number; headline: boolean } {
  */
 export function SiteNav() {
   const pathname = usePathname();
-  const { active, headline } = routeInfo(pathname);
+  const flags = useFeatures();
+  const tools = ALL_TOOLS.filter((t) => isPathEnabled(flags, t.href));
+  const { active, headline } = routeInfo(pathname, tools);
   const sentinel = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
@@ -85,16 +88,17 @@ export function SiteNav() {
   }
 
   if (!headline) {
-    return <CompactBar active={active} pathname={pathname} className="sticky top-0" />;
+    return <CompactBar tools={tools} active={active} pathname={pathname} className="sticky top-0" />;
   }
 
   return (
     <>
       <header className="mx-auto w-full max-w-[1120px] px-4 pt-[18px] text-sm sm:px-6">
         <TopRow openSaved pathname={pathname} />
-        <Headline active={active} sentinel={sentinel} />
+        <Headline tools={tools} active={active} sentinel={sentinel} />
       </header>
       <CompactBar
+        tools={tools}
         active={active}
         pathname={pathname}
         hidden={!scrolled}
@@ -133,7 +137,7 @@ function TopRow({ openSaved, pathname }: { openSaved: boolean; pathname: string 
 
 // ── headline ─────────────────────────────────────────────────────────────────
 
-function Headline({ active, sentinel }: { active: number; sentinel: React.RefObject<HTMLDivElement | null> }) {
+function Headline({ tools, active, sentinel }: { tools: readonly Tool[]; active: number; sentinel: React.RefObject<HTMLDivElement | null> }) {
   const { pos, linkRef } = useUnderline();
   const [hover, setHover] = useState<number | null>(null);
   const idx = hover ?? active;
@@ -146,7 +150,7 @@ function Headline({ active, sentinel }: { active: number; sentinel: React.RefObj
           aria-label="Tools"
           className="relative flex items-baseline gap-3.5 overflow-x-auto [scrollbar-width:none] sm:gap-7 md:gap-9"
         >
-          {TOOLS.map((t, i) => (
+          {tools.map((t, i) => (
             <Link
               key={t.href}
               href={t.href}
@@ -173,7 +177,7 @@ function Headline({ active, sentinel }: { active: number; sentinel: React.RefObj
         </nav>
         <div className="absolute inset-x-0 bottom-0 h-px bg-border" />
       </div>
-      <p className="mt-3.5 min-h-5 max-w-[620px] text-muted-foreground">{TOOLS[idx]?.desc ?? NO_TOOL_DESC}</p>
+      <p className="mt-3.5 min-h-5 max-w-[620px] text-muted-foreground">{tools[idx]?.desc ?? NO_TOOL_DESC}</p>
     </>
   );
 }
@@ -181,11 +185,13 @@ function Headline({ active, sentinel }: { active: number; sentinel: React.RefObj
 // ── compact bar ──────────────────────────────────────────────────────────────
 
 function CompactBar({
+  tools,
   active,
   pathname,
   hidden,
   className,
 }: {
+  tools: readonly Tool[];
   active: number;
   pathname: string;
   hidden?: boolean;
@@ -202,7 +208,7 @@ function CompactBar({
           <Image src="/cloudian-logo-nav.png" alt="Cloudian" width={502} height={95} className="h-[18px] w-auto" />
         </Link>
         <nav aria-label="Tools" className="flex h-full min-w-0 items-center gap-3.5 overflow-x-auto [scrollbar-width:none] sm:gap-[18px]">
-          {TOOLS.map((t, i) => (
+          {tools.map((t, i) => (
             <Link
               key={t.href}
               href={t.href}

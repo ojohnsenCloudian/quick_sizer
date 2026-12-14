@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CheckIcon, InfoIcon, Link2Icon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useFeatures } from "@/components/feature-flags";
 import { loadConfigByCode } from "@/app/actions";
 import { LicenseBadge, NumberField, WarningBox } from "@/components/sizer-ui";
 import { trackEvent, useTrackSizing } from "@/lib/track";
@@ -172,6 +173,7 @@ function HeroUnitToggle({ value, onChange, size }: { value: DriveSizeUnit; onCha
 }
 
 export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
+  const features = useFeatures();
   const [plan, setPlan] = useState<ExpansionPlan>(initial ?? EMPTY_PLAN);
   const [displayUnit, setDisplayUnit] = useState<DriveSizeUnit>(plan.unit);
   const [loadOpen, setLoadOpen] = useState(false);
@@ -427,12 +429,14 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                 {p.label}
               </button>
             ))}
-            <span className="inline-flex items-center gap-2">
-              <span className="text-white/30">·</span>
-              <Link href="/hardwarespec" className="whitespace-nowrap font-medium text-white/70 underline underline-offset-2 hover:text-white">
-                Hardware guide
-              </Link>
-            </span>
+            {features.hardware && (
+              <span className="inline-flex items-center gap-2">
+                <span className="text-white/30">·</span>
+                <Link href="/hardwarespec" className="whitespace-nowrap font-medium text-white/70 underline underline-offset-2 hover:text-white">
+                  Hardware guide
+                </Link>
+              </span>
+            )}
           </div>
         </div>
       </div>

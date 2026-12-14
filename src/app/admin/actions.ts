@@ -1,7 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { setAdminCookie, clearAdminCookie } from "@/lib/admin-auth";
+import { revalidatePath } from "next/cache";
+import { setAdminCookie, clearAdminCookie, requireAdmin } from "@/lib/admin-auth";
+import { setFeature } from "@/lib/features";
+import { FEATURES } from "@/lib/feature-list";
 
 export async function loginAction(_prev: { error?: string } | null, formData: FormData) {
   const password = formData.get("password") as string;
@@ -21,4 +24,16 @@ export async function loginAction(_prev: { error?: string } | null, formData: Fo
 export async function logoutAction() {
   await clearAdminCookie();
   redirect("/admin/login");
+}
+
+/** Switch a calculator on or off. Re-checks the admin cookie: server actions are public endpoints. */
+export async function setFeatureAction(formData: FormData) {
+  await requireAdmin();
+  const key = formData.get("key");
+  const enabled = formData.get("enabled") === "true";
+  const feature = FEATURES.find((f) => f.key === key);
+  if (!feature) return;
+  await setFeature(feature.key, enabled);
+  // Nav, home page and every gated route read the flags in the root layout.
+  revalidatePath("/", "layout");
 }

@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { getFeatureFlags } from "@/lib/features";
 import { getBaseUrl } from "@/lib/base-url";
 import {
   calculate,
@@ -638,6 +639,12 @@ function requiresAuth(request: NextRequest): Response | null {
 }
 
 export async function POST(request: NextRequest) {
+  // Switched off in /admin: the endpoint disappears entirely.
+  const flags = await getFeatureFlags();
+  if (!flags.mcp) return new Response("Not found", { status: 404, headers: CORS });
+  // Tools whose calculator is switched off are neither listed nor callable.
+  const hidden = new Set<string>(flags.expansion ? [] : ["calculate_expansion"]);
+
   const authChallenge = requiresAuth(request);
   if (authChallenge) return authChallenge;
 
@@ -678,7 +685,7 @@ export async function POST(request: NextRequest) {
 
   // Tool listing
   if (method === "tools/list") {
-    return ok(id, { tools: TOOLS });
+    return ok(id, { tools: TOOLS.filter((t) => !hidden.has(t.name)) });
   }
 
   // Tool calls
@@ -688,6 +695,7 @@ export async function POST(request: NextRequest) {
       arguments?: Record<string, unknown>;
     };
     if (typeof name === "string") await recordMcpCall(request.headers.get("authorization") ?? "", name.slice(0, 60));
+    if (hidden.has(name)) return ok(id, errContent(`Unknown tool: ${name}`));
 
     try {
       let result: unknown;

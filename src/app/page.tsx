@@ -9,6 +9,8 @@ import { useUnderline } from "@/components/use-underline";
 import { LicenseBadge } from "@/components/sizer-ui";
 import { calculate, EC_PRESETS, formatBytes, POLICY_MIN_NODES } from "@/lib/calculator";
 import { cn } from "@/lib/utils";
+import { useFeatures } from "@/components/feature-flags";
+import { isPathEnabled } from "@/lib/feature-list";
 
 const VERBS = [
   {
@@ -50,6 +52,7 @@ const STEPS = [
 ];
 
 export default function LandingPage() {
+  const flags = useFeatures();
   return (
     <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-14 px-4 pb-[72px] pt-10 text-sm sm:px-6 sm:pt-14">
       <section className="grid grid-cols-1 items-end gap-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -80,19 +83,21 @@ export default function LandingPage() {
       <QuickEstimate />
 
       {/* Help and MCP */}
-      <section className="grid gap-3 md:grid-cols-2">
+      <section className={cn("grid gap-3", flags.mcp && "md:grid-cols-2")}>
         <InfoCard
           href="/help"
           icon={<InfoIcon className="size-[18px] text-muted-foreground" />}
           title="How the sizer calculates"
           text="Replication vs erasure coding, TB vs TiB, the 90% stop-write threshold, and the node-count rules behind every warning."
         />
+        {flags.mcp && (
         <InfoCard
           href="/mcp"
           icon={<NetworkIcon className="size-[18px] text-muted-foreground" />}
           title="Size from your AI assistant (MCP)"
           text="Connect Claude or another MCP client and ask for capacity in plain language. Same engine, same numbers."
         />
+        )}
       </section>
     </main>
   );
@@ -101,10 +106,12 @@ export default function LandingPage() {
 // ── hero: the headline nav is the hero ───────────────────────────────────────
 
 function Hero() {
+  const flags = useFeatures();
+  const verbs = VERBS.filter((v) => isPathEnabled(flags, v.href));
   const { pos, linkRef } = useUnderline();
   const [hover, setHover] = useState<number | null>(null);
   const idx = hover ?? 0;
-  const verb = VERBS[idx];
+  const verb = verbs[idx];
   const underline = pos?.[idx];
 
   return (
@@ -115,7 +122,7 @@ function Hero() {
       </div>
       <div className="relative mt-1">
         <nav aria-label="Tools" className="relative flex flex-wrap items-baseline gap-x-6 sm:gap-x-9">
-          {VERBS.map((v, i) => (
+          {verbs.map((v, i) => (
             <Link
               key={v.href}
               href={v.href}

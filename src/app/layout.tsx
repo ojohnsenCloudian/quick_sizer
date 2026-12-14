@@ -3,6 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { SiteNav } from "@/components/site-nav";
 import { TrackView } from "@/components/track-view";
+import { FeatureFlagsProvider } from "@/components/feature-flags";
+import { getFeatureFlags } from "@/lib/features";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -26,24 +28,27 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const flags = await getFeatureFlags();
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full scroll-smooth antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <SiteNav />
-        <TrackView />
-        {children}
+        <FeatureFlagsProvider flags={flags}>
+          <SiteNav />
+          <TrackView />
+          {children}
         <footer className="mt-auto border-t border-border/50 py-4 text-center text-xs text-muted-foreground">
           &copy; {new Date().getFullYear()} Cloudian, Inc. All rights reserved. Developed by Ole Petter Johnsen.
         </footer>
         <Toaster position="bottom-right" />
+        </FeatureFlagsProvider>
       </body>
     </html>
   );

@@ -67,3 +67,11 @@ model Config {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }
+
+/// On/off switch for each calculator, set in /admin. A missing row means the calculator's default.
+model Feature {
+  /// "expansion" | "hardware" | "kvcache" | "mcp"
+  key       String   @id
+  enabled   Boolean
+  updatedAt DateTime @updatedAt
+}

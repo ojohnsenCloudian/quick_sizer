@@ -1,5 +1,7 @@
 import { requireAdmin } from "@/lib/admin-auth";
-import { logoutAction } from "@/app/admin/actions";
+import { logoutAction, setFeatureAction } from "@/app/admin/actions";
+import { getFeatureFlags } from "@/lib/features";
+import { FEATURES } from "@/lib/feature-list";
 import { prisma } from "@/lib/db";
 import { POLICY_LABELS, type PolicyType } from "@/lib/calculator";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,7 +48,8 @@ export default async function AdminPage() {
   const day7 = new Date(now.getTime() - 7 * 86400_000);
   const day30 = new Date(now.getTime() - 30 * 86400_000);
 
-  const [configs, totalPageViews, weekPageViews, pageViewsByPath] = await Promise.all([
+  const [flags, configs, totalPageViews, weekPageViews, pageViewsByPath] = await Promise.all([
+    getFeatureFlags(),
     prisma.config.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.pageView.count(),
     prisma.pageView.count({ where: { createdAt: { gte: day7 } } }),
@@ -86,6 +89,64 @@ export default async function AdminPage() {
           </button>
         </form>
       </div>
+
+      {/* Calculators on/off */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Calculators</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            A calculator that is off disappears from the navigation, the home page and links inside other pages, and its address returns
+            404. Size is the core tool and is always on.
+          </p>
+        </CardHeader>
+        <CardContent className="p-0">
+          <ul className="divide-y border-t">
+            <li className="flex items-center gap-4 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium">
+                  Size <span className="ml-1 font-mono text-xs text-muted-foreground">/new</span>
+                </div>
+                <div className="text-xs text-muted-foreground">Sizer, capacity planner, saved sizings and the home page estimate.</div>
+              </div>
+              <span className="text-xs font-medium text-muted-foreground">Always on</span>
+            </li>
+            {FEATURES.map((f) => {
+              const on = flags[f.key];
+              return (
+                <li key={f.key} className="flex items-center gap-4 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">
+                      {f.label}{" "}
+                      {on ? (
+                        <a href={f.href} target="_blank" rel="noopener noreferrer" className="ml-1 font-mono text-xs text-primary hover:underline">
+                          {f.href} ↗
+                        </a>
+                      ) : (
+                        <span className="ml-1 font-mono text-xs text-muted-foreground">{f.href}</span>
+                      )}
+                    </div>
+                    <div className="text-xs text-muted-foreground">{f.desc}</div>
+                  </div>
+                  <span className={`w-8 text-right text-xs font-semibold ${on ? "text-foreground" : "text-muted-foreground"}`}>{on ? "On" : "Off"}</span>
+                  <form action={setFeatureAction}>
+                    <input type="hidden" name="key" value={f.key} />
+                    <input type="hidden" name="enabled" value={on ? "false" : "true"} />
+                    <button
+                      type="submit"
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`${on ? "Turn off" : "Turn on"} ${f.label}`}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${on ? "bg-primary" : "bg-muted-foreground/30"}`}
+                    >
+                      <span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${on ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+                    </button>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+        </CardContent>
+      </Card>
 
       {/* Stats row */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">

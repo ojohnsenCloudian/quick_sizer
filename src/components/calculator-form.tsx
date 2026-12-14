@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LightbulbIcon, Link2Icon, SparkleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useFeatures } from "@/components/feature-flags";
 import { ResultsPanel } from "@/components/results-panel";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
 import { InfoButton, LicenseBadge, NumberField, Segmented, StepBadge, TipBox, WarningBox } from "@/components/sizer-ui";
@@ -208,6 +209,7 @@ export function CalculatorForm({
   /** "Start from: Hardware | Capacity target" switch, shown beside the layout toggle on /new. */
   startSwitch?: React.ReactNode;
 }) {
+  const features = useFeatures();
   const router = useRouter();
   const mode = useSizerMode();
 
@@ -681,9 +683,11 @@ export function CalculatorForm({
           >
             TB or TiB?
           </button>
-          <Link href="/hardwarespec" className="whitespace-nowrap font-medium text-white/70 underline underline-offset-2 hover:text-white">
-            Hardware guide
-          </Link>
+          {features.hardware && (
+            <Link href="/hardwarespec" className="whitespace-nowrap font-medium text-white/70 underline underline-offset-2 hover:text-white">
+              Hardware guide
+            </Link>
+          )}
         </div>
         {tip === "unit" && (
           <div className="max-w-[620px] text-xs leading-[17px] text-white/75 animate-in fade-in slide-in-from-bottom-1 duration-200">
@@ -891,10 +895,15 @@ export function CalculatorForm({
             </div>
             <p className="text-[13px] text-muted-foreground">
               Hardware is set in the bar above; change it there at any time. Not sure what a node holds? Pick a typical
-              node, or open the{" "}
-              <Link href="/hardwarespec" className="font-medium text-primary underline underline-offset-2">
-                Hardware guide
-              </Link>
+              node
+              {features.hardware ? (
+                <>
+                  , or open the{" "}
+                  <Link href="/hardwarespec" className="font-medium text-primary underline underline-offset-2">
+                    Hardware guide
+                  </Link>
+                </>
+              ) : null}
               .
             </p>
             <div className="flex flex-wrap items-baseline gap-2 border-t border-border pt-5">
