@@ -2,22 +2,19 @@
 
 import { useState, useTransition, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { LockIcon, ServerIcon, ShieldCheckIcon, NotebookPenIcon } from "lucide-react";
+import { LockIcon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { CalculatorForm } from "@/components/calculator-form";
-import { ResultsPanel } from "@/components/results-panel";
-import { ShareButton } from "@/components/share-button";
+import { SharedSizingView } from "@/components/shared-sizing-view";
 import { unlockConfig } from "@/app/actions";
-import { calculate, POLICY_LABELS, type CalculatorInput } from "@/lib/calculator";
+import type { CalculatorInput } from "@/lib/calculator";
 
 type Unlocked = {
   mode: "view" | "edit";
   code: string;
   notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
   calculatorInput: CalculatorInput;
 };
 
@@ -43,6 +40,8 @@ export function ConfigGate({ token }: { token: string }) {
         mode: res.mode,
         code: unlockCode,
         notes: res.notes,
+        createdAt: res.createdAt,
+        updatedAt: res.updatedAt,
         calculatorInput: res.calculatorInput,
       });
     });
@@ -63,44 +62,44 @@ export function ConfigGate({ token }: { token: string }) {
   if (!unlocked) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <Card className="w-full max-w-md">
-          <CardHeader className="items-center text-center">
-            <div className="mb-1 flex size-12 items-center justify-center rounded-full bg-brand/15">
-              <LockIcon className="size-5.5 text-foreground" />
-            </div>
-            <CardTitle>Protected Configuration</CardTitle>
-            <CardDescription>
-              Enter the 6-digit share code to view this config, or the edit code
-              to make changes.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="accessCode" className="sr-only">
-                Access code
-              </Label>
-              <Input
-                id="accessCode"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="• • • • • •"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
-                className="h-12 text-center text-xl tracking-[0.5em]"
-              />
-            </div>
-            {error && <p className="text-center text-sm text-destructive">{error}</p>}
-            <Button
+        <div className="flex w-full max-w-[420px] flex-col items-center gap-5 rounded-2xl border border-border/70 bg-card px-6 py-8 text-center shadow-[0_1px_2px_rgb(0_0_0/0.04)] sm:px-8">
+          <div className="flex size-12 items-center justify-center rounded-full bg-brand/20">
+            <LockIcon className="size-5 text-[oklch(0.38_0.1_124)]" />
+          </div>
+          <div>
+            <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Shared sizing</h1>
+            <p className="mt-1.5 text-pretty text-[13px] leading-[19px] text-muted-foreground">
+              Enter the 6-digit code you were given. The share code opens it read-only; the edit code lets you change it.
+            </p>
+          </div>
+          <div className="flex w-full flex-col gap-3">
+            <label htmlFor="accessCode" className="sr-only">
+              Access code
+            </label>
+            <input
+              id="accessCode"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={6}
+              placeholder="••••••"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              onKeyDown={(e) => e.key === "Enter" && code.length === 6 && handleUnlock()}
+              aria-invalid={!!error}
+              className="h-14 w-full rounded-[12px] border border-border bg-card text-center text-2xl font-semibold tracking-[0.5em] tabular-nums outline-none transition-[border-color,box-shadow] placeholder:text-border focus:border-brand focus:ring-[3px] focus:ring-brand/30 aria-invalid:border-destructive"
+            />
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <button
+              type="button"
               onClick={handleUnlock}
               disabled={isPending || code.length !== 6}
-              size="lg"
-              className="w-full"
+              className="inline-flex h-11 w-full items-center justify-center rounded-[10px] bg-primary text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/85 disabled:pointer-events-none disabled:opacity-50"
             >
-              {isPending ? "Checking..." : "Unlock"}
-            </Button>
-          </CardContent>
-        </Card>
+              {isPending ? "Checking…" : "Open sizing"}
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -115,90 +114,12 @@ export function ConfigGate({ token }: { token: string }) {
     );
   }
 
-  const result = calculate(unlocked.calculatorInput);
-  const input = unlocked.calculatorInput;
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold sm:text-2xl">Saved Configuration</h1>
-          <p className="text-sm text-muted-foreground">Read-only view.</p>
-        </div>
-        <ShareButton />
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ServerIcon className="size-4.5 text-muted-foreground" />
-                Hardware
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3">
-              <div>
-                <div className="text-muted-foreground">Nodes</div>
-                <div className="text-lg font-medium">{input.nodes}</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">Drives / node</div>
-                <div className="text-lg font-medium">{input.drivesPerNode}</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">Drive size</div>
-                <div className="text-lg font-medium">
-                  {input.driveSize} {input.driveSizeUnit}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ShieldCheckIcon className="size-4.5 text-muted-foreground" />
-                Data Protection Policy
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              <div className="text-lg font-medium">{POLICY_LABELS[input.policyType]}</div>
-              {input.policyType === "RF_1DC" && (
-                <div className="text-muted-foreground">Replica count: {input.rfCopies}</div>
-              )}
-              {input.policyType === "RF_2DC" && (
-                <div className="text-muted-foreground">
-                  Copies: DC1={input.rfCopiesDc1}, DC2={input.rfCopiesDc2}
-                </div>
-              )}
-              {input.policyType.startsWith("EC_") && (
-                <div className="text-muted-foreground">
-                  Scheme: {input.ecK}+{input.ecM}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {unlocked.notes && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <NotebookPenIcon className="size-4.5 text-muted-foreground" />
-                  Notes
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="whitespace-pre-wrap text-sm">{unlocked.notes}</p>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
-        <div>
-          <ResultsPanel result={result} input={input} />
-        </div>
-      </div>
-    </div>
+    <SharedSizingView
+      input={unlocked.calculatorInput}
+      notes={unlocked.notes}
+      createdAt={unlocked.createdAt}
+      updatedAt={unlocked.updatedAt}
+    />
   );
 }

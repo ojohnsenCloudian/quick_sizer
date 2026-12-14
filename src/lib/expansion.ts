@@ -1,4 +1,4 @@
-import { combinePerformance, estimatePerformance, type PerfMode } from "@/lib/performance";
+import { combinePerformance, estimatePerformance, isFlashDriveSize, type PerfMode, type ThroughputResult } from "@/lib/performance";
 import {
   availableEcSchemes,
   availablePolicies,
@@ -288,11 +288,19 @@ export function planFromParams(sp: Params): ExpansionPlan | null {
 }
 
 /** Estimated throughput today and after the expansion. Existing and new nodes are rated by their own drive counts. */
-export function expansionPerformance(plan: ExpansionPlan, x: ReturnType<typeof computeExpansion>, mode: PerfMode) {
+export function expansionPerformance(
+  plan: ExpansionPlan,
+  x: ReturnType<typeof computeExpansion>,
+  mode: PerfMode
+): { before: ThroughputResult; after: ThroughputResult } {
+  // No flash figures yet: a flash group makes its total unknown.
+  const curFlash = isFlashDriveSize(plan.cSize, plan.unit);
+  const addFlash = plan.aNodes > 0 && isFlashDriveSize(plan.aSize, plan.unit);
+  if (curFlash) return { before: x.before ? "flash" : null, after: x.after ? "flash" : null };
   const pol = { policyType: plan.policy, rfCopies: plan.rfCopies, rfCopiesDc1: plan.rfDc1, rfCopiesDc2: plan.rfDc2 };
   const before = x.before ? estimatePerformance(plan.cNodes, plan.cDrives, { ...pol, ecK: plan.ecK, ecM: plan.ecM }, mode) : null;
   const afterPol = { ...pol, ecK: x.nK, ecM: x.nM };
   const existing = x.after ? estimatePerformance(plan.cNodes, plan.cDrives, afterPol, mode) : null;
-  const after = existing ? combinePerformance(existing, estimatePerformance(plan.aNodes, plan.aDrives, afterPol, mode)) : null;
+  const after = addFlash && x.after ? "flash" : existing ? combinePerformance(existing, estimatePerformance(plan.aNodes, plan.aDrives, afterPol, mode)) : null;
   return { before, after };
 }

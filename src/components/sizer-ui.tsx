@@ -3,7 +3,7 @@
 import { CheckIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatLicenseTiB } from "@/lib/calculator";
-import { formatGBps, perfBasisNote, type PerformanceEstimate } from "@/lib/performance";
+import { formatGBps, NO_FLASH_FIGURES, perfBasisNote, type ThroughputResult } from "@/lib/performance";
 
 export function InfoButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -189,7 +189,7 @@ export function ThroughputBadge({
   extra,
   className,
 }: {
-  estimate: PerformanceEstimate | null;
+  estimate: ThroughputResult;
   tone?: "light" | "dark";
   label?: string;
   /** Optional trailing text, e.g. "+2.0 GB/s read" for an expansion. */
@@ -197,6 +197,20 @@ export function ThroughputBadge({
   className?: string;
 }) {
   if (!estimate) return null;
+  if (estimate === "flash") {
+    return (
+      <span
+        className={cn(
+          "inline-flex h-7 w-fit max-w-full items-center gap-2 whitespace-nowrap rounded-lg border border-dashed px-2.5 text-[13px]",
+          tone === "dark" ? "border-white/20 text-white/60" : "border-border text-muted-foreground",
+          className
+        )}
+      >
+        <span className="text-[11px] font-semibold uppercase tracking-[0.05em]">{label}</span>
+        {NO_FLASH_FIGURES}
+      </span>
+    );
+  }
   return (
     <span
       title={perfBasisNote(estimate)}

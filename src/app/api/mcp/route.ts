@@ -1,6 +1,6 @@
 import { type NextRequest } from "next/server";
 import { getFeatureFlags, getPerfMode } from "@/lib/features";
-import { estimatePerformance, expansionThroughputNote, formatGBps, perfBasisNote, type PerfMode, type PerformanceEstimate } from "@/lib/performance";
+import { estimateForLayout, estimatePerformance, expansionThroughputNote, formatGBps, NO_FLASH_FIGURES, perfBasisNote, type PerfMode, type ThroughputResult } from "@/lib/performance";
 import { expansionPerformance } from "@/lib/expansion";
 import { getBaseUrl } from "@/lib/base-url";
 import {
@@ -224,6 +224,33 @@ const TOOLS = [
     },
   },
   {
+    name: "estimate_throughput",
+    description:
+      "Estimate S3 read and write throughput for HyperStore HDD nodes with any number of drives per node (1-200), " +
+      "without a capacity sizing. Based on Cloudian test figures: a 1U node with 12 HDDs (70 MB/s read, 35 MB/s write per drive) " +
+      "and a 4U node with 45 HDDs (2.0 GB/s read, 1.35 GB/s write per node); other drive counts are interpolated linearly per node between them, or use the nearest per-drive rate outside 12-45. " +
+      "Whether writes are scaled by the protection policy is a server setting; the answer says which. There are no figures for flash nodes yet. " +
+      "Present the result as an estimate.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        drivesPerNode: { type: "number", description: "HDDs per node, 1-200." },
+        nodes: { type: "number", description: "Number of nodes (default 1)." },
+        policyType: {
+          type: "string",
+          enum: ["RF_1DC", "RF_2DC", "EC_1DC", "EC_REPLICATED_2DC", "EC_DISTRIBUTED_3DC", "EC_DISTRIBUTED_4DC"],
+          description: "Optional protection policy; only used when the server scales writes by policy.",
+        },
+        rfCopies: { type: "number" },
+        rfCopiesDc1: { type: "number" },
+        rfCopiesDc2: { type: "number" },
+        ecK: { type: "number" },
+        ecM: { type: "number" },
+      },
+      required: ["drivesPerNode"],
+    },
+  },
+  {
     name: "get_saved_sizing",
     description:
       "Retrieve a previously saved Quick Sizer configuration by its 6-digit share or edit code. " +
@@ -257,7 +284,8 @@ function unevenSplit(nodes: number, dcCount: Dc) {
 }
 
 /** Estimated throughput block for MCP answers; HDD figures, so callers skip it for flash. */
-function throughputJson(e: PerformanceEstimate | null) {
+function throughputJson(e: ThroughputResult) {
+  if (e === "flash") return NO_FLASH_FIGURES;
   if (!e) return undefined;
   return {
     read: formatGBps(e.read),
@@ -276,7 +304,7 @@ function capacitySummary(r: ReturnType<typeof calculate>, u: DriveSizeUnit, inpu
     efficiency_pct: Math.round(r.efficiency * 1000) / 10,
     dc_count: r.dcCount,
     nodes_per_dc: r.nodesPerDc,
-    estimated_throughput: throughputJson(estimatePerformance(input.nodes, input.drivesPerNode, input, mode)),
+    estimated_throughput: throughputJson(estimateForLayout(input, input, mode)),
   };
 }
 
@@ -589,7 +617,7 @@ function toolSizeToTarget(args: Record<string, unknown>, origin: string, mode: P
     efficiency_pct: Math.round(o.result.efficiency * 1000) / 10,
     survives: toleranceText(o),
     estimated_throughput:
-      o.model.media === "hdd" ? throughputJson(estimatePerformance(o.input.nodes, o.input.drivesPerNode, o.input, mode)) : "no figures for flash nodes yet",
+      o.model.media === "hdd" ? throughputJson(estimatePerformance(o.input.nodes, o.input.drivesPerNode, o.input, mode)) : NO_FLASH_FIGURES,
     url: `${origin}${sizerHref(o)}`,
   });
   const limit = Math.min(Math.max(Math.floor(Number(args.limit ?? 5)) || 5, 1), 25);
@@ -604,6 +632,31 @@ function toolSizeToTarget(args: Record<string, unknown>, origin: string, mode: P
       "Even node split across DCs, one spare node per DC, at least two node failures tolerated, 4U nodes in pairs. " +
       "RF across two DCs is offered as 2+2 only.",
     planner_url: plannerUrl,
+  });
+}
+
+function toolEstimateThroughput(args: Record<string, unknown>, mode: PerfMode) {
+  const drives = Math.floor(Number(args.drivesPerNode));
+  const nodes = args.nodes != null ? Math.floor(Number(args.nodes)) : 1;
+  if (!(drives >= 1 && drives <= 200)) return errContent("drivesPerNode must be a whole number from 1 to 200.");
+  if (!(nodes >= 1 && nodes <= 1000)) return errContent("nodes must be a whole number from 1 to 1000.");
+  const policyType = args.policyType as PolicyType | undefined;
+  if (policyType && !(policyType in POLICY_DC_COUNT)) return errContent(`Unknown policyType: ${String(policyType)}`);
+  const num = (v: unknown) => (v != null ? Number(v) : undefined);
+  const policy = policyType
+    ? { policyType, rfCopies: num(args.rfCopies), rfCopiesDc1: num(args.rfCopiesDc1), rfCopiesDc2: num(args.rfCopiesDc2), ecK: num(args.ecK), ecM: num(args.ecM) }
+    : null;
+  const e = estimatePerformance(nodes, drives, policy, mode)!;
+  return textContent({
+    media: "HDD",
+    nodes,
+    drives_per_node: drives,
+    scaling: mode === "policy" ? (policy ? `writes divided by the policy's x${+e.writeOverhead.toFixed(2)} write overhead` : "writes before any policy overhead (no policy given)") : "figures as measured; the protection policy does not change them",
+    cluster: { read: formatGBps(e.read), write: formatGBps(e.write) },
+    per_node: { read: formatGBps(e.readPerNode), write: formatGBps(e.writePerNode / e.writeOverhead) },
+    per_drive: { read: `${e.readPerDrive.toFixed(1)} MB/s`, write: `${e.writePerDrive.toFixed(1)} MB/s` },
+    basis: e.basis === "measured" ? "tested layout" : e.basis === "blended" ? "between the tested 12- and 45-drive layouts" : "outside the tested 12-45 drives; indicative only",
+    note: perfBasisNote(e),
   });
 }
 
@@ -731,6 +784,8 @@ export async function POST(request: NextRequest) {
         result = await toolCalculateExpansion(args, getBaseUrl(request), perfMode);
       } else if (name === "size_to_target") {
         result = toolSizeToTarget(args, getBaseUrl(request), perfMode);
+      } else if (name === "estimate_throughput") {
+        result = toolEstimateThroughput(args, perfMode);
       } else if (name === "get_saved_sizing") {
         result = await toolGetSavedSizing(args, perfMode);
       } else {

@@ -198,7 +198,7 @@ export default async function AdminPage() {
                 ({r.readMBps.toFixed(0)} / {r.writeMBps.toFixed(0)} MB/s per drive)
               </span>
             ))}
-            . Other drive counts blend the per-drive rate between the two. Flash nodes have no figures yet. Defined in src/lib/performance.ts.
+            . Any drive count works: between 12 and 45 drives the per-node rate is interpolated linearly; outside that range the nearest tested per-drive rate is used. Flash nodes have no figures yet. Defined in src/lib/performance.ts.
           </div>
         </CardContent>
       </Card>

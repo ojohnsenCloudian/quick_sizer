@@ -11,7 +11,7 @@ import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { ResultsPanel } from "@/components/results-panel";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
 import { InfoButton, LicenseBadge, NumberField, Segmented, StepBadge, ThroughputBadge, TipBox, WarningBox } from "@/components/sizer-ui";
-import { estimatePerformance, formatGBps } from "@/lib/performance";
+import { estimateForLayout, formatGBps } from "@/lib/performance";
 import { SavedDialog, SavedInlineCard, type SavedInfo } from "@/components/saved-codes";
 import { saveConfig, updateConfig } from "@/app/actions";
 import { useSizerMode } from "@/lib/sizer-mode";
@@ -77,7 +77,7 @@ const DC_CARDS: Record<Dc, { title: string; sub: string }> = {
   4: { title: "Four sites", sub: "EC fragments spread over four DCs. Survives a full DC loss with less overhead per site." },
 };
 
-const POLICY_DESCRIPTIONS: Record<PolicyType, string> = {
+export const POLICY_DESCRIPTIONS: Record<PolicyType, string> = {
   RF_1DC: "Full copies within a single data center",
   RF_2DC: "Full copies split across two data centers",
   EC_1DC: "Data + parity fragments within a single data center",
@@ -103,6 +103,7 @@ export type Prefill = {
   nodes: number;
   drivesPerNode: number;
   driveSize: number;
+  driveSizeUnit?: DriveSizeUnit;
   /** A full protection choice (from the capacity planner); the sizer then opens on the result. */
   policy?: Pick<CalculatorInput, "policyType" | "rfCopies" | "rfCopiesDc1" | "rfCopiesDc2" | "ecK" | "ecM">;
 };
@@ -112,6 +113,7 @@ function startingInput(prefill?: Prefill): CalculatorInput {
   const base: CalculatorInput = { ...STRUCT_DEFAULTS, nodes: 0, drivesPerNode: 0, driveSize: 0 };
   if (!prefill) return base;
   Object.assign(base, { nodes: prefill.nodes, drivesPerNode: prefill.drivesPerNode, driveSize: prefill.driveSize });
+  if (prefill.driveSizeUnit) base.driveSizeUnit = prefill.driveSizeUnit;
   if (prefill.policy) return { ...base, ...prefill.policy };
   const policyType: PolicyType = availablePolicies(1, base.nodes).includes("EC_1DC") ? "EC_1DC" : "RF_1DC";
   const fits = availableEcSchemes(policyType, base.nodes);
@@ -223,7 +225,7 @@ export function CalculatorForm({
   const [displayUnit, setDisplayUnit] = useState<DriveSizeUnit>(input.driveSizeUnit);
   const [tip, setTip] = useState<"unit" | "policy" | null>(null);
   const [explain, setExplain] = useState(false);
-  const firstStep: Step = initial || prefill?.policy ? 4 : prefill ? 2 : 1;
+  const firstStep: Step = initial || prefill?.policy ? 4 : prefill?.driveSize ? 2 : 1;
   const [step, setStep] = useState<Step>(firstStep);
   const [maxStep, setMaxStep] = useState<Step>(firstStep);
   const [savedInfo, setSavedInfo] = useState<SavedInfo | null>(null);
@@ -247,7 +249,7 @@ export function CalculatorForm({
     step2Done && (!isEc || ((input.ecK ?? 0) >= EC_MIN_K && (input.ecM ?? 0) >= EC_MIN_M));
   const result = step3Done ? calculate(input) : null;
   const perfMode = usePerfMode();
-  const perf = result ? estimatePerformance(input.nodes, input.drivesPerNode, input, perfMode) : null;
+  const perf = result ? estimateForLayout(input, input, perfMode) : null;
   const fmt = (bytes: number) => formatBytes(bytes, displayUnit);
 
   // Usage analytics: each distinct, completed configuration counts once per visit.
@@ -863,7 +865,7 @@ export function CalculatorForm({
                 <span className="size-2 rounded-full bg-brand" />
                 Live estimate <strong className="text-foreground tabular-nums">{fmt(result.netUsableBytes)}</strong> usable ·{" "}
                 <strong className="text-foreground tabular-nums">{formatLicenseTiB(result.netUsableBytes)}</strong> to license
-                {perf && (
+                {perf && perf !== "flash" && (
                   <>
                     {" "}
                     · <strong className="text-foreground tabular-nums">{formatGBps(perf.read)}</strong> read

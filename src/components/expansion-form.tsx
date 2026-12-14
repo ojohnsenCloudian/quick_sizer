@@ -477,7 +477,11 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
               <ThroughputBadge
                 estimate={perf.after}
                 tone="dark"
-                extra={perf.after && perf.before ? `+${formatGBps(Math.max(0, perf.after.read - perf.before.read))} read` : undefined}
+                extra={
+                  perf.after && perf.before && perf.after !== "flash" && perf.before !== "flash"
+                    ? `+${formatGBps(Math.max(0, perf.after.read - perf.before.read))} read`
+                    : undefined
+                }
               />
             </div>
             <div className="mt-2 flex h-2 w-60 max-w-full overflow-hidden rounded-full bg-white/[0.12]">
@@ -917,7 +921,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                   </div>
                 </div>
 
-                {perf.before && perf.after && (
+                {perf.before && perf.after && perf.before !== "flash" && perf.after !== "flash" && (
                   <div title={perfBasisNote(perf.after)} className="grid grid-cols-3 gap-x-2 gap-y-1.5 rounded-xl border border-border bg-muted/50 px-3.5 py-3 text-xs">
                     <div className="col-span-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">Est. throughput (HDD)</div>
                     {(

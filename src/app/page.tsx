@@ -7,7 +7,7 @@ import { ArrowRightIcon, InfoIcon, NetworkIcon } from "lucide-react";
 import { findConfigByCode } from "@/app/actions";
 import { useUnderline } from "@/components/use-underline";
 import { LicenseBadge, ThroughputBadge } from "@/components/sizer-ui";
-import { estimatePerformance } from "@/lib/performance";
+import { estimateForLayout } from "@/lib/performance";
 import { calculate, EC_PRESETS, formatBytes, POLICY_MIN_NODES } from "@/lib/calculator";
 import { cn } from "@/lib/utils";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
@@ -321,7 +321,7 @@ function QuickEstimate() {
   const s = Number(size) || 0;
   const { result, schemeText, policy } = quickEstimate(n, d, s);
   const perfMode = usePerfMode();
-  const perf = result ? estimatePerformance(n, d, policy, perfMode) : null;
+  const perf = result ? estimateForLayout({ nodes: n, drivesPerNode: d, driveSize: s }, policy, perfMode) : null;
   const eff = result?.efficiency ?? 0;
   const raw = n * d * s * 1e12;
 

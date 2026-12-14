@@ -48,9 +48,11 @@ export default async function NewSizingPage({ searchParams }: { searchParams: Pr
   const drives = Math.floor(readPositive(sp, "drives", 500));
   const size = readPositive(sp, "size", 1_000);
   const policy = nodes && drives && size ? readPolicy(sp) : undefined;
-  const prefill: Prefill | undefined = nodes && drives && size ? { nodes, drivesPerNode: drives, driveSize: size, policy } : undefined;
+  // Nodes and drives without a size (e.g. from the throughput estimator) open on the hardware step to add the size.
+  const driveSizeUnit = sp.unit === "TiB" ? "TiB" : undefined;
+  const prefill: Prefill | undefined = nodes && drives ? { nodes, drivesPerNode: drives, driveSize: size, driveSizeUnit, policy } : undefined;
   const key = prefill
-    ? [nodes, drives, size, policy?.policyType, policy?.ecK, policy?.ecM, policy?.rfCopies, policy?.rfCopiesDc1, policy?.rfCopiesDc2].join("-")
+    ? [nodes, drives, size, driveSizeUnit, policy?.policyType, policy?.ecK, policy?.ecM, policy?.rfCopies, policy?.rfCopiesDc1, policy?.rfCopiesDc2].join("-")
     : "blank";
 
   return (

@@ -5,7 +5,7 @@ import { GaugeIcon } from "lucide-react";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
 import { InfoButton, LicenseBadge, Segmented, ThroughputBadge, TipBox, WarningBox } from "@/components/sizer-ui";
 import { usePerfMode } from "@/components/feature-flags";
-import { estimatePerformance } from "@/lib/performance";
+import { estimateForLayout } from "@/lib/performance";
 import { cn } from "@/lib/utils";
 import {
   formatBytes,
@@ -40,7 +40,7 @@ export function ResultsPanel({
   const [showStopTip, setShowStopTip] = useState(false);
   const unit = controlledUnit ?? localUnit;
   const perfMode = usePerfMode();
-  const perf = result ? estimatePerformance(input.nodes, input.drivesPerNode, input, perfMode) : null;
+  const perf = result ? estimateForLayout(input, input, perfMode) : null;
   const setUnit = onDisplayUnitChange ?? setLocalUnit;
 
   return (

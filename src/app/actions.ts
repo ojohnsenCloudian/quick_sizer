@@ -77,6 +77,8 @@ export async function unlockConfig(token: string, code: string) {
     mode,
     token: config.token,
     notes: config.notes ?? undefined,
+    createdAt: config.createdAt.toISOString(),
+    updatedAt: config.updatedAt.toISOString(),
     calculatorInput: configToCalculatorInput(config),
   };
 }

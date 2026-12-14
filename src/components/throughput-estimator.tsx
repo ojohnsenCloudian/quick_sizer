@@ -1,0 +1,232 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { ArrowRightIcon, GaugeIcon } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+import { usePerfMode } from "@/components/feature-flags";
+import { NodeThroughputCurve } from "@/components/charts/NodeThroughputCurve";
+import { estimatePerformance, formatGBps, perfBasisNote, PERF_REFERENCES, writeOverhead } from "@/lib/performance";
+import type { CalculatorInput } from "@/lib/calculator";
+
+const DRIVE_CHIPS = [12, 24, 30, 45, 60, 90];
+const MAX_DRIVES = 200;
+const MAX_NODES = 500;
+
+// Policies offered when writes are scaled by the protection policy (admin setting).
+const POLICIES: { label: string; input: Pick<CalculatorInput, "policyType" | "rfCopies" | "ecK" | "ecM"> }[] = [
+  { label: "RF2", input: { policyType: "RF_1DC", rfCopies: 2 } },
+  { label: "RF3", input: { policyType: "RF_1DC", rfCopies: 3 } },
+  { label: "EC 4+2", input: { policyType: "EC_1DC", ecK: 4, ecM: 2 } },
+  { label: "EC 6+3", input: { policyType: "EC_1DC", ecK: 6, ecM: 3 } },
+  { label: "EC 8+3", input: { policyType: "EC_1DC", ecK: 8, ecM: 3 } },
+  { label: "EC 12+4", input: { policyType: "EC_1DC", ecK: 12, ecM: 4 } },
+];
+
+// The curve: every third drive count from 3 to 96, so the tested 12 and 45 are on it.
+const CURVE = Array.from({ length: 32 }, (_, i) => (i + 1) * 3).map((d) => {
+  const e = estimatePerformance(1, d, null, "as-is")!;
+  return { drives: d, label: String(d), Read: e.readPerNode, Write: e.writePerNode };
+});
+
+const nf = (v: number, d = 0) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/** Whole number from a text field, clamped to [1, max]; null while the field is empty or invalid. */
+function parseCount(text: string, max: number): number | null {
+  const n = Math.floor(Number(text));
+  return Number.isFinite(n) && n >= 1 ? Math.min(max, n) : null;
+}
+
+function Field({ label, value, onChange, hint, max }: { label: string; value: string; onChange: (v: string) => void; hint: string; max: number }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[13px] font-medium">{label}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-11 w-full rounded-[10px] border border-border bg-card px-3.5 text-lg font-semibold tabular-nums shadow-[0_1px_2px_rgb(0_0_0/0.04)] outline-none transition-[border-color,box-shadow] [appearance:textfield] focus:border-brand focus:ring-[3px] focus:ring-brand/30 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      <span className="text-xs text-muted-foreground">{hint}</span>
+    </label>
+  );
+}
+
+export function Figure({ label, read, write, sub }: { label: string; read: string; write: string; sub?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-xl bg-muted/60 px-3.5 py-3">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 tabular-nums">
+        <span className="text-[19px] font-semibold tracking-[-0.02em]">
+          <span className="text-xs font-medium text-muted-foreground">R </span>
+          {read}
+        </span>
+        <span className="text-[19px] font-semibold tracking-[-0.02em]">
+          <span className="text-xs font-medium text-muted-foreground">W </span>
+          {write}
+        </span>
+      </div>
+      {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
+    </div>
+  );
+}
+
+/**
+ * Throughput for any number of HDDs per node, not just the orderable layouts. Same model as every
+ * other calculator (src/lib/performance.ts), scaled the way /admin says.
+ */
+export function ThroughputEstimator() {
+  const perfMode = usePerfMode();
+  const [drivesText, setDrivesText] = useState("36");
+  const [nodesText, setNodesText] = useState("6");
+  const [policyIdx, setPolicyIdx] = useState(2);
+
+  const drives = parseCount(drivesText, MAX_DRIVES);
+  const nodes = parseCount(nodesText, MAX_NODES);
+  const policy = POLICIES[policyIdx].input;
+  const e = drives && nodes ? estimatePerformance(nodes, drives, policy, perfMode) : null;
+  const marker = drives ? CURVE.reduce((best, p, i) => (Math.abs(p.drives - drives) < Math.abs(CURVE[best].drives - drives) ? i : best), 0) : undefined;
+
+  const basisLabel = !e
+    ? null
+    : e.basis === "measured"
+      ? { text: "Tested layout", cls: "border-brand/50 bg-brand/[0.14] text-[oklch(0.38_0.1_124)]" }
+      : e.basis === "blended"
+        ? { text: "Between tested layouts", cls: "border-border bg-muted text-foreground" }
+        : { text: "Outside the tested 12–45 drives", cls: "border-amber-500/40 bg-amber-500/[0.1] text-amber-800" };
+
+  return (
+    <section className="flex flex-col gap-5 rounded-2xl border border-border/70 bg-card px-[22px] py-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em]">
+            <GaugeIcon className="size-4 text-[oklch(0.45_0.12_124)]" />
+            Throughput for any drive count
+          </h2>
+          <p className="max-w-[640px] text-[13px] leading-[18px] text-muted-foreground">
+            Estimated S3 throughput for HDD nodes with any number of drives, not only the orderable layouts. Based on the tested 1U 12-drive and 4U
+            45-drive nodes, with a straight line between them.
+          </p>
+        </div>
+        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+          {perfMode === "policy" ? "Writes scaled by policy" : "Figures as measured"}
+        </span>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+        {/* inputs */}
+        <div className="flex flex-col gap-4">
+          <Field label="Drives per node" value={drivesText} onChange={setDrivesText} max={MAX_DRIVES} hint={`Any number from 1 to ${MAX_DRIVES}.`} />
+          <div className="-mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Common drive counts">
+            {DRIVE_CHIPS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={drives === d}
+                onClick={() => setDrivesText(String(d))}
+                className={cn(
+                  "h-7 rounded-full border-[1.5px] px-2.5 text-xs font-semibold tabular-nums transition-colors",
+                  drives === d ? "border-primary bg-primary/[0.06]" : "border-border hover:border-primary/40"
+                )}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+          <Field label="Nodes" value={nodesText} onChange={setNodesText} max={MAX_NODES} hint="Total across all sites." />
+          {perfMode === "policy" ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium">Protection policy</span>
+              <div className="flex flex-wrap gap-1.5">
+                {POLICIES.map((p, i) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    aria-pressed={policyIdx === i}
+                    onClick={() => setPolicyIdx(i)}
+                    className={cn(
+                      "h-8 rounded-full border-[1.5px] px-3 text-[12.5px] font-semibold transition-colors",
+                      policyIdx === i ? "border-primary bg-primary/[0.06]" : "border-border hover:border-primary/40"
+                    )}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-muted-foreground">
+                Writes are divided by ×{nf(writeOverhead(policy), 2).replace(/\.?0+$/, "")}, the data written to disk per client byte.
+              </span>
+            </div>
+          ) : (
+            <p className="text-xs leading-[17px] text-muted-foreground">The protection policy does not change this estimate (set in admin).</p>
+          )}
+        </div>
+
+        {/* results */}
+        <div className="flex min-w-0 flex-col gap-4">
+          {e ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Figure label={`Cluster, ${nf(nodes!)} node${nodes === 1 ? "" : "s"}`} read={formatGBps(e.read)} write={formatGBps(e.write)} />
+                <Figure
+                  label="Per node"
+                  read={formatGBps(e.readPerNode)}
+                  write={formatGBps(e.writePerNode / e.writeOverhead)}
+                  sub={e.writeOverhead > 1 ? `${formatGBps(e.writePerNode)} to disk` : undefined}
+                />
+                <Figure label="Per drive" read={`${nf(e.readPerDrive, 1)} MB/s`} write={`${nf(e.writePerDrive, 1)} MB/s`} sub="before policy" />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                {basisLabel && <span className={cn("rounded-full border px-2.5 py-0.5 font-semibold", basisLabel.cls)}>{basisLabel.text}</span>}
+                <span>{perfBasisNote(e)}</span>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl bg-muted/60 px-4 py-6 text-center text-[13px] text-muted-foreground">Enter drives per node and nodes to see an estimate.</div>
+          )}
+
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold">Per node, by drives per node</span>
+              <span className="flex gap-3 text-xs">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-[3px] bg-[#1e2a3b]" />
+                  Read
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-[3px] bg-[#bfe13a]" />
+                  Write, before policy
+                </span>
+              </span>
+            </div>
+            <NodeThroughputCurve data={CURVE.map(({ label, Read, Write }) => ({ label, Read, Write }))} marker={marker} formatValue={(v) => nf(v, 2)} />
+            <p className="text-xs leading-[17px] text-muted-foreground">
+              Tested:{" "}
+              {PERF_REFERENCES.map((r, i) => (
+                <span key={r.drives}>
+                  {i > 0 && " and "}
+                  {r.label} ({formatGBps((r.readMBps * r.drives) / 1000)} read, {formatGBps((r.writeMBps * r.drives) / 1000)} write per node)
+                </span>
+              ))}
+              . Beyond 45 drives the 4U per-drive rate is used; treat those figures as indicative.
+            </p>
+          </div>
+
+          {drives && nodes && (
+            <Link
+              href={`/new?nodes=${nodes}&drives=${drives}`}
+              className="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-primary underline-offset-2 hover:underline"
+            >
+              Size the capacity of this layout
+              <ArrowRightIcon className="size-3.5" />
+            </Link>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

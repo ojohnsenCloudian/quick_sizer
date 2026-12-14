@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WarningBox } from "@/components/sizer-ui";
+import { ThroughputEstimator } from "@/components/throughput-estimator";
 import { usePerfMode } from "@/components/feature-flags";
 import { estimatePerformance, formatGBps, perfBasisNote } from "@/lib/performance";
 import { hardwareModel, type DriveMedia as DriveType, type FormFactor, type HardwareId } from "@/lib/hardware";
@@ -483,6 +484,8 @@ export default function HardwareSpecPage() {
           </p>
         </aside>
       </div>
+
+      <ThroughputEstimator />
     </main>
   );
 }

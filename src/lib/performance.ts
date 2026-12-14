@@ -3,15 +3,17 @@
 // Reference figures from tests, per node:
 //   1U, 12 HDDs: 70 MB/s read and 35 MB/s write per drive  → 0.84 GB/s read, 0.42 GB/s write per node
 //   4U, 45 HDDs: 2.0 GB/s read and 1.35 GB/s write per node → ≈44 MB/s read, 30 MB/s write per drive
-// Other drive counts blend the per-drive rate linearly between the two. Fewer than 12 drives uses the
-// 1U rate and more than 45 the 4U rate. Flash nodes have no figures yet.
+// Between 12 and 45 drives the per-node rate is interpolated linearly (each extra drive adds ≈35 MB/s read and
+// ≈28 MB/s write). Below 12 the 1U per-drive rate applies, above 45 the 4U per-drive rate, so throughput keeps
+// rising with every drive. Flash nodes have no figures yet.
 //
 // Two scaling modes, chosen in /admin:
 //   "as-is":  the figures are client-facing throughput, whatever the protection policy.
 //   "policy": the figures are raw disk throughput. Writes are divided by the policy's write overhead
 //             (copies for RF, (k+m)/k for EC, twice that for replicated EC). Reads are unchanged.
 
-import type { CalculatorInput, PolicyType } from "@/lib/calculator";
+import type { CalculatorInput, DriveSizeUnit, PolicyType } from "@/lib/calculator";
+import { HARDWARE_MODELS } from "@/lib/hardware";
 
 export type PerfMode = "as-is" | "policy";
 export const DEFAULT_PERF_MODE: PerfMode = "as-is";
@@ -44,19 +46,17 @@ export interface PerformanceEstimate {
   mixed?: boolean;
 }
 
-/** Per-drive MB/s for a node with this many HDDs. */
+/** Per-drive MB/s for a node with this many HDDs (per-node rate ÷ drives). */
 export function perDriveRates(drivesPerNode: number): { read: number; write: number; basis: PerfBasis } {
   const d = drivesPerNode;
   if (d === LO.drives) return { read: LO.readMBps, write: LO.writeMBps, basis: "measured" };
   if (d === HI.drives) return { read: HI.readMBps, write: HI.writeMBps, basis: "measured" };
   if (d < LO.drives) return { read: LO.readMBps, write: LO.writeMBps, basis: "extrapolated" };
   if (d > HI.drives) return { read: HI.readMBps, write: HI.writeMBps, basis: "extrapolated" };
+  // Straight line between the two tested nodes' per-node rates.
   const t = (d - LO.drives) / (HI.drives - LO.drives);
-  return {
-    read: LO.readMBps + (HI.readMBps - LO.readMBps) * t,
-    write: LO.writeMBps + (HI.writeMBps - LO.writeMBps) * t,
-    basis: "blended",
-  };
+  const node = (lo: number, hi: number) => lo * LO.drives + (hi * HI.drives - lo * LO.drives) * t;
+  return { read: node(LO.readMBps, HI.readMBps) / d, write: node(LO.writeMBps, HI.writeMBps) / d, basis: "blended" };
 }
 
 type PolicyInput = Pick<CalculatorInput, "policyType" | "rfCopies" | "rfCopiesDc1" | "rfCopiesDc2" | "ecK" | "ecM">;
@@ -124,7 +124,7 @@ export function perfBasisNote(e: PerformanceEstimate): string {
         ? "Every layout in it was tested."
         : "Measured on this layout."
       : e.basis === "blended"
-        ? "Blended between the tested 1U 12-drive and 4U 45-drive nodes."
+        ? "Interpolated between the tested 1U 12-drive and 4U 45-drive nodes."
         : "Outside the tested 12 to 45 drives per node; nearest tested rate used.";
   const scaling =
     e.mode === "policy"
@@ -135,8 +135,34 @@ export function perfBasisNote(e: PerformanceEstimate): string {
 }
 
 /** "+2.0 GB/s read, +1.35 GB/s write" for MCP and notes. */
-export function expansionThroughputNote(before: PerformanceEstimate | null, after: PerformanceEstimate | null): string | undefined {
+export function expansionThroughputNote(before: ThroughputResult, after: ThroughputResult): string | undefined {
+  if (before === "flash" || after === "flash") return NO_FLASH_FIGURES;
   if (!before || !after) return undefined;
   const dw = after.write - before.write;
   return `+${formatGBps(Math.max(0, after.read - before.read))} read, ${dw >= 0 ? "+" : "−"}${formatGBps(Math.abs(dw))} write (estimate)`;
 }
+
+// ── flash ───────────────────────────────────────────────────────────────────
+// There are no test figures for flash yet. The sizer and Expand don't know a node's media, so a drive size
+// that only flash nodes are sold in (7.68, 7.86, 15.36, 30.72 TB) is taken to mean flash.
+
+const FLASH_SIZES_TB = new Set(HARDWARE_MODELS.filter((m) => m.media === "flash").flatMap((m) => m.sizeOptions));
+const HDD_SIZES_TB = new Set(HARDWARE_MODELS.filter((m) => m.media === "hdd").flatMap((m) => m.sizeOptions));
+
+export function isFlashDriveSize(driveSize: number, unit: DriveSizeUnit = "TB"): boolean {
+  return unit === "TB" && FLASH_SIZES_TB.has(driveSize) && !HDD_SIZES_TB.has(driveSize);
+}
+
+/** An estimate, "flash" when the layout looks like flash (no figures yet), or null when there is nothing to estimate. */
+export type ThroughputResult = PerformanceEstimate | "flash" | null;
+
+export function estimateForLayout(
+  layout: { nodes: number; drivesPerNode: number; driveSize: number; driveSizeUnit?: DriveSizeUnit },
+  policy: PolicyInput | null,
+  mode: PerfMode
+): ThroughputResult {
+  if (isFlashDriveSize(layout.driveSize, layout.driveSizeUnit)) return "flash";
+  return estimatePerformance(layout.nodes, layout.drivesPerNode, policy, mode);
+}
+
+export const NO_FLASH_FIGURES = "No figures for flash nodes yet";
