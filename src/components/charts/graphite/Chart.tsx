@@ -1291,7 +1291,7 @@ function ChartRoot<Row extends object>(props: ChartProps<Row>) {
     if (i !== hover.i || j !== hover.j) setHover({ i, j });
   };
 
-  const ring = surface === "solid" ? "var(--card)" : dark ? "#151821" : "#ffffff";
+  const ring = surface === "solid" ? "var(--card)" : "var(--surface-card, #ffffff)";
   const ctx: Ctx = { type, rows, xs, xKey: x, keys: safeKeys, theme, palette, fmt, unit, hi: hover.i, hj: hover.j, setHi, ring, uid, compact, marker: props.marker };
   const body = rows.length ? BUILDERS[type](ctx) : { count: 0, node: <EmptyPlot /> };
   const count = body.count;

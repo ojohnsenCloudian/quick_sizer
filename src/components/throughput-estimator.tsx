@@ -157,7 +157,7 @@ export function ThroughputEstimator() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h2 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em]">
-            <GaugeIcon className="size-4 text-[oklch(0.45_0.12_124)]" />
+            <GaugeIcon className="size-4 text-brand-ink" />
             Throughput for any drive count
           </h2>
           <p className="max-w-[640px] text-[13px] leading-[18px] text-muted-foreground">
@@ -274,19 +274,19 @@ export function ThroughputEstimator() {
               <span className="text-[13px] font-semibold">Per node, by drives per node</span>
               <span className="flex gap-3 text-xs">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[3px] bg-[#1e2a3b]" />
+                  <span className="size-2.5 rounded-[3px] bg-viz-navy" />
                   TCP read
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[3px] bg-[#bfe13a]" />
+                  <span className="size-2.5 rounded-[3px] bg-viz-lime" />
                   TCP write
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[3px] bg-[#8a93a6]" />
+                  <span className="size-2.5 rounded-[3px] bg-viz-slate" />
                   RDMA read*
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[3px] bg-[#d9ec8f]" />
+                  <span className="size-2.5 rounded-[3px] bg-viz-lime-mid" />
                   RDMA write*
                 </span>
               </span>

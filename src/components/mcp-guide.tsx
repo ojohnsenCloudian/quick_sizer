@@ -257,7 +257,7 @@ export function McpGuide() {
                 onClick={() => copy(MCP_URL, "hero")}
                 className={cn(
                   "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold transition-colors",
-                  copied === "hero" ? "bg-brand text-foreground" : "bg-primary text-primary-foreground hover:bg-primary/85"
+                  copied === "hero" ? "bg-brand text-brand-foreground" : "bg-primary text-primary-foreground hover:bg-primary/85"
                 )}
               >
                 {copied === "hero" ? <CheckIcon className="size-3.5" strokeWidth={2.5} /> : <CopyIcon className="size-3.5" strokeWidth={2.5} />}
@@ -333,7 +333,7 @@ export function McpGuide() {
                   onClick={() => setClient(c.key)}
                   className={cn(
                     "flex items-center gap-3 rounded-xl border-[1.5px] px-3.5 py-3 text-left transition-colors",
-                    sel ? "border-primary bg-primary/5" : "border-border bg-card hover:border-[oklch(0.8_0.01_255)]"
+                    sel ? "border-primary bg-primary/5" : "border-border bg-card hover:border-control"
                   )}
                 >
                   <span
@@ -369,7 +369,7 @@ export function McpGuide() {
                     <span className="inline-flex size-[26px] shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                       {i + 1}
                     </span>
-                    <div className="flex min-w-0 flex-1 flex-col gap-2 pt-[3px] text-[oklch(0.35_0.03_255)]">
+                    <div className="flex min-w-0 flex-1 flex-col gap-2 pt-[3px] text-ink-soft">
                       <span>{st.body}</span>
                       {st.url && (
                         <div className="flex items-center gap-1.5 rounded-[10px] border border-border bg-background py-1 pl-3 pr-1">
@@ -390,12 +390,12 @@ export function McpGuide() {
             )}
             {cl.code && (
               <>
-                <p className="text-[oklch(0.35_0.03_255)]">
+                <p className="text-ink-soft">
                   Add the server to your project&apos;s <strong>.claude/settings.json</strong>, or to your global Claude Code
                   settings for every project:
                 </p>
                 <div className="relative">
-                  <pre className="overflow-x-auto rounded-xl bg-foreground px-[18px] py-4 font-mono text-[12.5px] leading-[1.6] text-[#e8ebf2]">
+                  <pre className="overflow-x-auto rounded-xl bg-code px-[18px] py-4 font-mono text-[12.5px] leading-[1.6] text-[#e8ebf2]">
                     {CLAUDE_CODE_JSON}
                   </pre>
                   <button
@@ -406,13 +406,13 @@ export function McpGuide() {
                     {copied === "json" ? "Copied" : "Copy"}
                   </button>
                 </div>
-                <p className="text-[oklch(0.35_0.03_255)]">
+                <p className="text-ink-soft">
                   Restart Claude Code after saving. The Quick Sizer tools appear alongside your other MCP tools.
                 </p>
               </>
             )}
-            <div className="flex gap-2.5 rounded-[10px] border border-brand/40 bg-brand/10 px-3 py-2.5 text-[13px] leading-[18px] text-[oklch(0.35_0.03_255)]">
-              <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-[oklch(0.45_0.12_124)]" />
+            <div className="flex gap-2.5 rounded-[10px] border border-brand/40 bg-brand/10 px-3 py-2.5 text-[13px] leading-[18px] text-ink-soft">
+              <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-brand-ink" />
               <span className="flex-1">{cl.note}</span>
             </div>
           </div>
@@ -433,7 +433,7 @@ export function McpGuide() {
               }}
               className={cn(
                 "flex flex-col gap-2.5 rounded-[14px] border-[1.5px] px-[18px] py-4 text-left transition-colors",
-                tool === i ? "border-primary bg-primary/[0.04]" : "border-border bg-card hover:border-[oklch(0.8_0.01_255)]"
+                tool === i ? "border-primary bg-primary/[0.04]" : "border-border bg-card hover:border-control"
               )}
             >
               <div className="flex items-center justify-between gap-2.5">
@@ -441,19 +441,19 @@ export function McpGuide() {
                 <span
                   className={cn(
                     "whitespace-nowrap text-[11px] font-semibold uppercase tracking-[.05em]",
-                    x.tag === "Size" || x.tag === "Expand" ? "text-[oklch(0.45_0.12_124)]" : "text-muted-foreground"
+                    x.tag === "Size" || x.tag === "Expand" ? "text-brand-ink" : "text-muted-foreground"
                   )}
                 >
                   {x.tag}
                 </span>
               </div>
-              <div className="text-[13px] leading-[18px] text-pretty text-[oklch(0.35_0.03_255)]">{x.desc}</div>
+              <div className="text-[13px] leading-[18px] text-pretty text-ink-soft">{x.desc}</div>
               <div className="text-[13px] italic text-muted-foreground">“{x.demo.prompt}”</div>
             </button>
           ))}
           <Link
             href="/new"
-            className="flex flex-col justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed border-[oklch(0.8_0.01_255)] px-[18px] py-4 transition-colors hover:border-primary"
+            className="flex flex-col justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed border-control px-[18px] py-4 transition-colors hover:border-primary"
           >
             <span className="font-semibold">Prefer clicking?</span>
             <span className="text-[13px] text-muted-foreground">

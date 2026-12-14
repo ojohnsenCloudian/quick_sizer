@@ -23,9 +23,9 @@ export const dynamic = "force-dynamic";
 
 type SearchParams = { [key: string]: string | string[] | undefined };
 
-const NAVY = "#1e2a3b";
-const LIME = "#bfe13a";
-const GREY = "#cfd3db";
+const NAVY = "var(--viz-navy)";
+const LIME = "var(--viz-lime)";
+const GREY = "var(--viz-grey)";
 
 const nf = new Intl.NumberFormat("en-US");
 
@@ -40,12 +40,12 @@ function Change({ c, dark }: { c: number | null; dark?: boolean }) {
         "inline-flex h-5 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
         c > 0
           ? dark
-            ? "bg-brand text-foreground"
-            : "bg-brand/25 text-[oklch(0.38_0.1_124)]"
+            ? "bg-brand text-brand-foreground"
+            : "bg-brand/25 text-brand-ink-strong"
           : c < 0
             ? dark
               ? "bg-white/15 text-white"
-              : "bg-amber-500/15 text-amber-700"
+              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
             : dark
               ? "bg-white/10 text-white/70"
               : "bg-muted text-muted-foreground"
@@ -198,7 +198,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       </div>
 
       {/* Hero */}
-      <section className="relative grid gap-6 overflow-hidden rounded-[18px] bg-primary px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-10">
+      <section className="relative grid gap-6 overflow-hidden rounded-[18px] bg-hero px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-10">
         <div aria-hidden className="pointer-events-none absolute -right-[60px] -top-[90px] size-80 rounded-full bg-brand/[0.14] blur-[40px]" />
         <div className="relative flex min-w-0 flex-col gap-2">
           <div className="text-[13px] text-white/65">In the {periodLabel}</div>

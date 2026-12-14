@@ -53,8 +53,8 @@ const SORT_KEYS: SortKey[] = ["nodes", "raw", "resilient"];
 const TABLE_ROWS = 10;
 const TABLE_COLS = "grid-cols-[minmax(0,1.15fr)_56px_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1fr)_56px]";
 const BEST_COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
-const READ_COLOR = "bg-[#1e2a3b]";
-const WRITE_COLOR = "bg-[#bfe13a]";
+const READ_COLOR = "bg-viz-navy";
+const WRITE_COLOR = "bg-viz-lime";
 
 const nf = (v: number, d = 0) => v.toLocaleString("en-US", { maximumFractionDigits: d });
 
@@ -135,7 +135,7 @@ function Meter({ label, value, need, color, thick }: { label: string; value: num
       <div className="flex justify-between text-xs text-muted-foreground">
         <span>{label}</span>
         <span className="font-semibold text-foreground tabular-nums">
-          {formatGBps(value)} {need > 0 && <span className="font-medium text-[oklch(0.45_0.12_124)]">{spare(value, need)}</span>}
+          {formatGBps(value)} {need > 0 && <span className="font-medium text-brand-ink">{spare(value, need)}</span>}
         </span>
       </div>
       <MeterBar value={value} need={need} color={color} thick={thick} />
@@ -214,7 +214,7 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
   return (
     <div className="flex flex-col gap-6">
       {/* hero */}
-      <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-primary px-5 py-[26px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
+      <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-hero px-5 py-[26px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
         <div aria-hidden className="pointer-events-none absolute -right-[60px] -top-[90px] size-80 rounded-full bg-brand/[0.14] blur-[40px]" />
         <div className="relative flex min-w-0 flex-col gap-3.5">
           <div className="text-[13px] text-white/65">I need</div>
@@ -245,7 +245,7 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
                   onClick={() => update({ capUnit: u })}
                   className={cn(
                     "h-7 rounded-[7px] px-2.5 text-xs font-semibold transition-colors",
-                    q.capUnit === u ? "bg-brand text-foreground" : "text-white/75 hover:text-white"
+                    q.capUnit === u ? "bg-brand text-brand-foreground" : "text-white/75 hover:text-white"
                   )}
                 >
                   {u}
@@ -388,7 +388,7 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
         {/* results */}
         <div className="flex min-w-0 flex-col gap-6">
           {!hasNeed ? (
-            <div className="rounded-2xl border border-dashed border-[oklch(0.8_0.01_255)] px-6 py-10 text-center text-muted-foreground">
+            <div className="rounded-2xl border border-dashed border-control px-6 py-10 text-center text-muted-foreground">
               Enter the throughput you need, or pick a quick target, to see which clusters are estimated to meet it.
             </div>
           ) : options.length === 0 ? (
@@ -406,7 +406,7 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
                       {keys.map((k) => (
                         <span
                           key={k}
-                          className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-[9px] text-[11px] font-bold text-[oklch(0.38_0.1_124)]"
+                          className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-[9px] text-[11px] font-bold text-brand-ink-strong"
                         >
                           <SparkleIcon className="size-[11px]" strokeWidth={2.5} />
                           {TP_PICK_LABELS[k]}
@@ -446,8 +446,8 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
                       </div>
                       <LicenseBadge bytes={o.result.netUsableBytes} />
                     </div>
-                    <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-[oklch(0.35_0.03_255)]">
-                      <ShieldCheckIcon className="size-3.5 shrink-0 text-[oklch(0.45_0.12_124)]" />
+                    <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-ink-soft">
+                      <ShieldCheckIcon className="size-3.5 shrink-0 text-brand-ink" />
                       {toleranceText(o)}
                     </div>
                     <p className="text-xs leading-4 text-muted-foreground">{TP_PICK_HINTS[keys[0]]}</p>
@@ -514,7 +514,7 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
                               <MeterBar value={v} need={need} color={color} />
                               <div className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
                                 <span className="font-semibold text-foreground">{formatGBps(v)}</span>{" "}
-                                {need > 0 && <span className="text-[oklch(0.45_0.12_124)]">{spare(v, need)}</span>}
+                                {need > 0 && <span className="text-brand-ink">{spare(v, need)}</span>}
                               </div>
                               {o.perf.alt && (
                                 <div className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">

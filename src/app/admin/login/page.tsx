@@ -14,7 +14,7 @@ export default function AdminLoginPage() {
         className="flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-border/80 bg-card p-6 shadow-[0_1px_2px_rgb(0_0_0/0.04)]"
       >
         <div className="flex items-center gap-3">
-          <span className="inline-flex size-10 items-center justify-center rounded-xl bg-primary text-brand">
+          <span className="inline-flex size-10 items-center justify-center rounded-xl bg-hero text-brand">
             <ShieldCheckIcon className="size-[18px]" />
           </span>
           <div>

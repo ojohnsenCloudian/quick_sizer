@@ -8,7 +8,7 @@ const X_KEY = "label" as const satisfies keyof NodeThroughputCurveDatum;
 const SERIES_KEYS = ["Read", "Write", "RDMA read", "RDMA write"] as const satisfies readonly (keyof NodeThroughputCurveDatum)[];
 
 // App palette: navy read, lime write. The host card renders title and legend.
-const theme = { ...graphiteTheme, palette: ["#1e2a3b", "#bfe13a", "#8a93a6", "#d9ec8f"], grid: true, labels: false };
+const theme = { ...graphiteTheme, palette: ["var(--viz-navy)", "var(--viz-lime)", "var(--viz-slate)", "var(--viz-lime-mid)"], grid: true, labels: false };
 
 /**
  * NodeThroughputCurve — Graphite line chart of per-node HDD throughput against drives per node; presentational.

@@ -149,8 +149,8 @@ function TargetBar({ o, maxRaw, need, thick }: { o: PlanOption; maxRaw: number; 
   const pct = (b: number) => `${Math.min(100, (b / maxRaw) * 100)}%`;
   return (
     <div className={cn("relative rounded-full bg-muted", thick ? "h-2.5" : "h-2")}>
-      <div className="h-full rounded-full bg-[#cfd3db]" style={{ width: pct(o.result.rawBytes) }} />
-      <div className="absolute inset-y-0 left-0 rounded-full bg-[#bfe13a]" style={{ width: pct(o.result.netUsableBytes) }} />
+      <div className="h-full rounded-full bg-viz-grey" style={{ width: pct(o.result.rawBytes) }} />
+      <div className="absolute inset-y-0 left-0 rounded-full bg-viz-lime" style={{ width: pct(o.result.netUsableBytes) }} />
       <div
         className={cn("absolute w-0.5 rounded-[1px] bg-foreground", thick ? "-top-[3px] h-4" : "-top-0.5 h-3")}
         style={{ left: pct(need) }}
@@ -227,7 +227,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
         <StartSwitch value="target" />
 
         {/* Target hero */}
-        <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-primary px-5 py-[26px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
+        <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-hero px-5 py-[26px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
           <div aria-hidden className="pointer-events-none absolute -right-[60px] -top-[90px] size-80 rounded-full bg-brand/[0.14] blur-[40px]" />
           <div className="relative flex min-w-0 flex-col gap-3.5">
             <div className="text-[13px] text-white/65">I need</div>
@@ -249,7 +249,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                     onClick={() => update({ unit: u })}
                     className={cn(
                       "h-10 rounded-[9px] px-3 text-[15px] font-semibold transition-colors sm:px-3.5",
-                      q.unit === u ? "bg-brand text-foreground" : "text-white/75 hover:text-white"
+                      q.unit === u ? "bg-brand text-brand-foreground" : "text-white/75 hover:text-white"
                     )}
                   >
                     {u}
@@ -375,7 +375,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
         {/* Results */}
         <div className="flex min-w-0 flex-col gap-6">
           {need <= 0 ? (
-            <div className="rounded-2xl border border-dashed border-[oklch(0.8_0.01_255)] px-6 py-10 text-center text-muted-foreground">
+            <div className="rounded-2xl border border-dashed border-control px-6 py-10 text-center text-muted-foreground">
               Enter a capacity, or pick a quick target, to see which clusters reach it.
             </div>
           ) : options.length === 0 ? (
@@ -392,7 +392,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                       {keys.map((k) => (
                         <span
                           key={k}
-                          className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-[9px] text-[11px] font-bold text-[oklch(0.38_0.1_124)]"
+                          className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-[9px] text-[11px] font-bold text-brand-ink-strong"
                         >
                           <SparkleIcon className="size-[11px]" strokeWidth={2.5} />
                           {SORT_LABELS[k]}
@@ -423,7 +423,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                         <span>Net usable</span>
                         <span className="font-semibold text-foreground tabular-nums">
                           {fmt(o.result.netUsableBytes)}{" "}
-                          <span className="font-medium text-[oklch(0.45_0.12_124)]">+{Math.round(o.overshoot * 100)}%</span>
+                          <span className="font-medium text-brand-ink">+{Math.round(o.overshoot * 100)}%</span>
                         </span>
                       </div>
                       <TargetBar o={o} maxRaw={maxRaw} need={need} thick />
@@ -438,8 +438,8 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                         <ThroughputBadge estimate={perfOf(o)} />
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-[oklch(0.35_0.03_255)]">
-                      <ShieldCheckIcon className="size-3.5 shrink-0 text-[oklch(0.45_0.12_124)]" />
+                    <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-ink-soft">
+                      <ShieldCheckIcon className="size-3.5 shrink-0 text-brand-ink" />
                       {toleranceText(o)}
                     </div>
                     <p className="text-xs leading-4 text-muted-foreground">{SORT_HINTS[keys[0]]}</p>
@@ -506,7 +506,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                             <div className="flex justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
                               <span className="whitespace-nowrap">
                                 {fmt(o.result.netUsableBytes)}{" "}
-                                <span className="text-[oklch(0.45_0.12_124)]">+{Math.round(o.overshoot * 100)}%</span>
+                                <span className="text-brand-ink">+{Math.round(o.overshoot * 100)}%</span>
                               </span>
                               <span className="whitespace-nowrap">raw {fmt(o.result.rawBytes)}</span>
                             </div>

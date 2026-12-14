@@ -74,7 +74,7 @@ function CardTitle({ icon: Icon, children, aside }: { icon: React.ElementType; c
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-        <Icon className="size-4 text-[oklch(0.45_0.12_124)]" />
+        <Icon className="size-4 text-brand-ink" />
         {children}
       </h2>
       {aside}
@@ -166,7 +166,7 @@ export function SharedSizingView({
       </div>
 
       {/* hero */}
-      <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-primary px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
+      <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-hero px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
         <div aria-hidden className="pointer-events-none absolute -right-[60px] -top-[90px] size-80 rounded-full bg-brand/[0.14] blur-[40px]" />
         <div className="relative flex min-w-0 flex-col gap-2.5">
           <div className="text-[13px] text-white/65">This sizing has</div>
@@ -199,7 +199,7 @@ export function SharedSizingView({
                   onClick={() => setUnit(u)}
                   className={cn(
                     "h-[22px] rounded-md px-2 text-[11px] font-bold transition-colors",
-                    unit === u ? "bg-brand text-foreground" : "text-white/75 hover:text-white"
+                    unit === u ? "bg-brand text-brand-foreground" : "text-white/75 hover:text-white"
                   )}
                 >
                   {u}

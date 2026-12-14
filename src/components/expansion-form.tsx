@@ -73,7 +73,7 @@ function Radio({ selected }: { selected: boolean }) {
     <span
       className={cn(
         "flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] bg-card",
-        selected ? "border-primary" : "border-[oklch(0.8_0.01_255)]"
+        selected ? "border-primary" : "border-control"
       )}
     >
       <span className={cn("size-2 rounded-full", selected && "bg-primary")} />
@@ -105,7 +105,7 @@ function Panel({
           <div className="text-[13px] text-muted-foreground">{summary}</div>
         </div>
         {done && (
-          <span className="mt-0.5 inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-brand text-foreground">
+          <span className="mt-0.5 inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground">
             <CheckIcon className="size-3.5" strokeWidth={3} />
           </span>
         )}
@@ -164,7 +164,7 @@ function HeroUnitToggle({ value, onChange, size }: { value: DriveSizeUnit; onCha
           className={cn(
             "font-bold tracking-normal transition-colors",
             size === "field" ? "h-9 rounded-lg px-2.5 text-[13px]" : "h-[22px] rounded-md px-2 text-[11px]",
-            value === u ? "bg-brand text-foreground" : "text-white/75 hover:text-white"
+            value === u ? "bg-brand text-brand-foreground" : "text-white/75 hover:text-white"
           )}
         >
           {u}
@@ -334,7 +334,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
 
   // ── hero: both clusters as a sentence, live result on the right ───────────
   const hero = (
-    <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-primary px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
+    <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-hero px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
       <div aria-hidden className="pointer-events-none absolute -right-[60px] -top-[90px] size-80 rounded-full bg-brand/[0.14] blur-[40px]" />
       <div className="relative flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-2.5">
@@ -378,7 +378,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
         <div className={cn("flex flex-col gap-2.5 transition-opacity", !x.curOk && "opacity-60")}>
           <div className="text-[13px] text-white/65">and I&apos;m adding</div>
           <div className="flex flex-wrap items-center gap-2.5 text-xl font-semibold tracking-[-0.02em]">
-            <span className="inline-flex size-8 items-center justify-center rounded-full bg-brand text-lg font-bold text-foreground">+</span>
+            <span className="inline-flex size-8 items-center justify-center rounded-full bg-brand text-lg font-bold text-brand-foreground">+</span>
             <NumberField
               min={1}
               placeholder={String(plan.dc === 1 ? 3 : plan.dc)}
@@ -463,7 +463,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
             <div
               className={cn(
                 "inline-flex h-7 w-fit items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-semibold tabular-nums",
-                x.gain >= 0 ? "bg-brand text-foreground" : "bg-amber-400 text-foreground"
+                x.gain >= 0 ? "bg-brand text-brand-foreground" : "bg-amber-400 text-brand-foreground"
               )}
             >
               {x.gain >= 0 ? "+" : "−"}
@@ -620,7 +620,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                     </button>
                   ))}
                 </div>
-                <span className={cn("text-[13px]", currentFixes.length > 0 ? "text-amber-700" : "text-muted-foreground")}>
+                <span className={cn("text-[13px]", currentFixes.length > 0 ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
                   <strong className="text-foreground">{dcInline[plan.dc][0]}</strong> · {dcInline[plan.dc][1]}
                 </span>
               </div>
@@ -699,7 +699,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                   <div
                     className={cn(
                       "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-dashed pl-3 pr-1.5",
-                      presetScheme ? "border-[oklch(0.8_0.01_255)]" : SELECTED
+                      presetScheme ? "border-control" : SELECTED
                     )}
                   >
                     <span className="text-[13px] font-semibold">Other</span>
@@ -774,7 +774,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                     disabled={!x.curOk}
                     className={cn(
                       "relative h-6 w-10 shrink-0 rounded-full transition-colors disabled:opacity-50",
-                      plan.changeScheme ? "bg-primary" : "bg-[oklch(0.85_0.01_255)]"
+                      plan.changeScheme ? "bg-primary dark:bg-brand" : "bg-control-track"
                     )}
                   >
                     <span
@@ -833,14 +833,14 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                 <div
                   key={n.text}
                   className={cn(
-                    "flex gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-[18px] text-[oklch(0.35_0.03_255)]",
+                    "flex gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-[18px] text-ink-soft",
                     n.tone === "warn" ? "border-amber-500/40 bg-amber-500/[0.08]" : "border-brand/50 bg-brand/[0.08]"
                   )}
                 >
                   {n.tone === "warn" ? (
-                    <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+                    <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                   ) : (
-                    <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-[oklch(0.45_0.12_124)]" />
+                    <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-brand-ink" />
                   )}
                   <span>{n.text}</span>
                 </div>
@@ -862,11 +862,11 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
               {after && before && (
                 <span className="flex gap-3 text-[11px] text-muted-foreground">
                   <span className="flex items-center gap-[5px]">
-                    <span className="size-2 rounded-[2px] bg-[#cfd3db]" />
+                    <span className="size-2 rounded-[2px] bg-viz-grey" />
                     Today
                   </span>
                   <span className="flex items-center gap-[5px]">
-                    <span className="size-2 rounded-[2px] bg-[#bfe13a]" />
+                    <span className="size-2 rounded-[2px] bg-viz-lime" />
                     Added
                   </span>
                 </span>
@@ -889,19 +889,19 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                     </div>
                   </div>
                   <div className="rounded-xl border border-brand/50 bg-brand/[0.18] px-3.5 py-3">
-                    <div className="text-xs font-semibold text-[oklch(0.38_0.1_124)]">Gain</div>
+                    <div className="text-xs font-semibold text-brand-ink-strong">Gain</div>
                     <div className="mt-0.5 whitespace-nowrap text-xl font-bold tracking-[-0.02em] tabular-nums">
                       {x.gain >= 0 ? "+" : "−"}
                       {fmt(Math.abs(x.gain))}
                     </div>
-                    <div className="whitespace-nowrap text-xs text-[oklch(0.38_0.1_124)]">
+                    <div className="whitespace-nowrap text-xs text-brand-ink-strong">
                       {gainRel >= 0 ? `${gainRel}% more writable` : `${-gainRel}% less writable`}
                     </div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 rounded-xl border border-brand/50 bg-brand/[0.08] px-3.5 py-3 text-xs">
-                  <div className="col-span-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-[oklch(0.38_0.1_124)]">
+                  <div className="col-span-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-brand-ink-strong">
                     To license (TiB)
                   </div>
                   <div className="min-w-0">

@@ -35,7 +35,7 @@ import {
 } from "@/lib/kvcache";
 
 // Colours match the Graphite charts: navy = read / GET, lime = write / PUT, grey = HEAD / recompute.
-const C = { read: "#1e2a3b", write: "#bfe13a", head: "#8a93a6", recompute: "#8a93a6" };
+const C = { read: "var(--viz-navy)", write: "var(--viz-lime)", head: "var(--viz-slate)", recompute: "var(--viz-slate)" };
 
 const nf = (v: number, d: number) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const gb = (v: number) => nf(v, v >= 100 ? 0 : v >= 10 ? 1 : 2);
@@ -271,7 +271,7 @@ function HeroChips<T extends number>({
           onClick={() => onPick(o)}
           className={cn(
             "h-7 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors",
-            value === o ? "border-brand bg-brand text-foreground" : "border-white/20 text-white/80 hover:border-brand hover:text-white"
+            value === o ? "border-brand bg-brand text-brand-foreground" : "border-white/20 text-white/80 hover:border-brand hover:text-white"
           )}
         >
           {format(o)}
@@ -295,14 +295,14 @@ function Callout({ ok, children }: { ok: boolean; children: React.ReactNode }) {
     <div
       role="status"
       className={cn(
-        "flex gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-[18px] text-[oklch(0.35_0.03_255)]",
+        "flex gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-[18px] text-ink-soft",
         ok ? "border-brand/50 bg-brand/[0.1]" : "border-amber-500/40 bg-amber-500/[0.08]"
       )}
     >
       {ok ? (
-        <CircleCheckIcon className="mt-0.5 size-3.5 shrink-0 text-[oklch(0.45_0.12_124)]" />
+        <CircleCheckIcon className="mt-0.5 size-3.5 shrink-0 text-brand-ink" />
       ) : (
-        <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+        <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
       )}
       <span>{children}</span>
     </div>
@@ -341,7 +341,7 @@ export function KvCacheExplorer({ initial, initialSweep, initialView }: { initia
 
   // ── hero: the deployment in one sentence, and what HyperStore has to handle ──
   const hero = (
-    <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-primary px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
+    <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-hero px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
       <div aria-hidden className="pointer-events-none absolute -right-[60px] -top-[90px] size-80 rounded-full bg-brand/[0.14] blur-[40px]" />
       <div className="relative flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2.5 text-xl font-semibold tracking-[-0.02em]">

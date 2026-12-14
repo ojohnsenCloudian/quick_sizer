@@ -5,6 +5,7 @@ import { SiteNav } from "@/components/site-nav";
 import { TrackView } from "@/components/track-view";
 import { FeatureFlagsProvider } from "@/components/feature-flags";
 import { getFeatureFlags, getPerfMode } from "@/lib/features";
+import { THEME_INIT_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -38,7 +39,12 @@ export default async function RootLayout({
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full scroll-smooth antialiased`}
+      data-theme="light"
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
         <FeatureFlagsProvider flags={flags} perfMode={perfMode}>
           <SiteNav />

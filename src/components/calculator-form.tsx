@@ -126,7 +126,7 @@ function Radio({ selected }: { selected: boolean }) {
     <span
       className={cn(
         "flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] bg-card",
-        selected ? "border-primary" : "border-[oklch(0.8_0.01_255)]"
+        selected ? "border-primary" : "border-control"
       )}
     >
       <span className={cn("size-2 rounded-full", selected && "bg-primary")} />
@@ -451,7 +451,7 @@ export function CalculatorForm({
                 <span className="flex flex-wrap items-center gap-2 font-semibold">
                   <span className={cn("whitespace-nowrap", large && "text-[15px]")}>{POLICY_LABELS_SHORT[p]}</span>
                   {recommended && (
-                    <span className="inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-2 text-[11px] font-semibold text-[oklch(0.38_0.1_124)]">
+                    <span className="inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-2 text-[11px] font-semibold text-brand-ink-strong">
                       {!large && <SparkleIcon className="size-[11px]" strokeWidth={2.5} />}
                       {large ? `Recommended for ${input.nodes} nodes` : "Recommended"}
                     </span>
@@ -550,7 +550,7 @@ export function CalculatorForm({
                 onClick={() => setEcCustom(true)}
                 className={cn(
                   "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-dashed px-3 text-[13px] font-semibold transition-colors",
-                  isCustom ? SELECTED : "border-[oklch(0.8_0.01_255)] hover:border-primary/40"
+                  isCustom ? SELECTED : "border-control hover:border-primary/40"
                 )}
               >
                 Custom…
@@ -623,7 +623,7 @@ export function CalculatorForm({
   const reservePct = result && result.rawBytes > 0 ? ((result.policyUsableBytes - result.netUsableBytes) / result.rawBytes) * 100 : 0;
 
   const hero = (
-    <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-primary px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
+    <section className="relative grid items-center gap-6 overflow-hidden rounded-[18px] bg-hero px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-8">
       <div aria-hidden className="pointer-events-none absolute -right-[60px] -top-[90px] size-80 rounded-full bg-brand/[0.14] blur-[40px]" />
       <div className="relative flex min-w-0 flex-col gap-2.5">
         <div className="text-[13px] text-white/65">I have</div>
@@ -653,7 +653,7 @@ export function CalculatorForm({
                   onClick={() => setUnit(u)}
                   className={cn(
                     "h-9 rounded-lg px-2.5 text-[13px] font-bold tracking-normal transition-colors",
-                    input.driveSizeUnit === u ? "bg-brand text-foreground" : "text-white/75 hover:text-white"
+                    input.driveSizeUnit === u ? "bg-brand text-brand-foreground" : "text-white/75 hover:text-white"
                   )}
                 >
                   {u}
@@ -714,7 +714,7 @@ export function CalculatorForm({
                 onClick={() => setDisplayUnit(u)}
                 className={cn(
                   "h-[22px] rounded-md px-2 text-[11px] font-bold transition-colors",
-                  displayUnit === u ? "bg-brand text-foreground" : "text-white/75 hover:text-white"
+                  displayUnit === u ? "bg-brand text-brand-foreground" : "text-white/75 hover:text-white"
                 )}
               >
                 {u}
@@ -901,7 +901,7 @@ export function CalculatorForm({
                   <span
                     className={cn(
                       "inline-flex size-[22px] shrink-0 items-center justify-center rounded-full",
-                      c.ok ? "bg-brand text-foreground" : "bg-muted text-muted-foreground"
+                      c.ok ? "bg-brand text-brand-foreground" : "bg-muted text-muted-foreground"
                     )}
                   >
                     {c.ok ? <CheckIcon className="size-3" strokeWidth={3.5} /> : <span className="size-1.5 rounded-full bg-current" />}
@@ -974,7 +974,7 @@ export function CalculatorForm({
                         ) : splitsEvenly(input.nodes, v) ? (
                           perDcLabel(v)
                         ) : (
-                          <span className="text-amber-700">{perDcLabel(v)}</span>
+                          <span className="text-amber-700 dark:text-amber-300">{perDcLabel(v)}</span>
                         )}
                       </span>
                       <span className="text-xs leading-4 text-muted-foreground">{DC_CARDS[v].sub}</span>
@@ -1008,7 +1008,7 @@ export function CalculatorForm({
             }
           >
             {explain && (
-              <div className="grid gap-2.5 text-[13px] leading-[18px] text-[oklch(0.35_0.03_255)] sm:grid-cols-3">
+              <div className="grid gap-2.5 text-[13px] leading-[18px] text-ink-soft sm:grid-cols-3">
                 <div className="rounded-[10px] bg-muted px-3.5 py-3">
                   <strong>Replication (RF)</strong>
                   <br />N full copies of every object. RF3 = 33% usable. Easy to reason about; expensive at scale.
@@ -1024,7 +1024,7 @@ export function CalculatorForm({
               </div>
             )}
             {available.length === 0 && (
-              <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3.5 text-[oklch(0.5_0.2_27)]">
+              <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3.5 text-destructive">
                 {noPolicyMsg}{" "}
                 <button type="button" onClick={() => goTo(1)} className="font-semibold underline">
                   Change hardware
@@ -1232,7 +1232,7 @@ export function CalculatorForm({
                   </button>
                 ))}
               </div>
-              <span className={cn("text-[13px]", step1Done && !evenSplit ? "text-amber-700" : "text-muted-foreground")}>
+              <span className={cn("text-[13px]", step1Done && !evenSplit ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
                 <strong className="text-foreground">{dcInline[dcCount][0]}</strong> · {dcInline[dcCount][1]}
               </span>
             </div>
@@ -1322,7 +1322,7 @@ export function CalculatorForm({
         />
         {!result && (
           <div className="flex gap-2.5 rounded-xl border border-brand/40 bg-brand/[0.08] px-3.5 py-3 text-[13px] leading-[18px]">
-            <LightbulbIcon className="mt-0.5 size-3.5 shrink-0 text-[oklch(0.45_0.12_124)]" />
+            <LightbulbIcon className="mt-0.5 size-3.5 shrink-0 text-brand-ink" />
             <span>
               <strong>Next:</strong> {nextHint}
             </span>

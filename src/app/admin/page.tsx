@@ -4,6 +4,8 @@ import {
   ArrowUpRightIcon,
   BarChart3Icon,
   BookmarkIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   GaugeIcon,
   LayoutGridIcon,
   LogOutIcon,
@@ -68,7 +70,7 @@ function SectionTitle({
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
       <div className="flex min-w-0 flex-col gap-0.5">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-          <Icon className="size-4 text-[oklch(0.45_0.12_124)]" />
+          <Icon className="size-4 text-brand-ink" />
           {title}
         </h2>
         {sub && <p className="max-w-[680px] text-[13px] leading-[18px] text-muted-foreground">{sub}</p>}
@@ -91,7 +93,7 @@ function Pill({ on, children }: { on: boolean; children: React.ReactNode }) {
     <span
       className={cn(
         "inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold",
-        on ? "bg-brand/30 text-[oklch(0.35_0.1_124)]" : "bg-muted text-muted-foreground"
+        on ? "bg-brand/30 text-brand-ink-strong" : "bg-muted text-muted-foreground"
       )}
     >
       {children}
@@ -104,7 +106,7 @@ function Radio({ selected }: { selected: boolean }) {
     <span
       className={cn(
         "flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] bg-card",
-        selected ? "border-primary" : "border-[oklch(0.8_0.01_255)]"
+        selected ? "border-primary" : "border-control"
       )}
     >
       <span className={cn("size-2 rounded-full", selected && "bg-primary")} />
@@ -135,6 +137,70 @@ function protection(c: { policyType: string; ecK: number | null; ecM: number | n
   return `${scheme} · ${dc[c.policyType] ?? c.policyType}`;
 }
 
+const PAGE_SIZE = 25;
+
+/** Page numbers to show: the first, the last, and two either side of the current one, with gaps as null. */
+function pageList(page: number, pages: number): (number | null)[] {
+  const keep = new Set([1, pages, page - 2, page - 1, page, page + 1, page + 2].filter((n) => n >= 1 && n <= pages));
+  const sorted = [...keep].sort((a, b) => a - b);
+  const out: (number | null)[] = [];
+  sorted.forEach((n, i) => {
+    if (i > 0 && n - sorted[i - 1] > 1) out.push(null);
+    out.push(n);
+  });
+  return out;
+}
+
+const pageHref = (n: number) => `/admin${n > 1 ? `?page=${n}` : ""}#saved-sizings`;
+
+function Pagination({ page, pages, total }: { page: number; pages: number; total: number }) {
+  const from = (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(page * PAGE_SIZE, total);
+  const btn = "inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-lg px-2.5 text-[13px] font-semibold tabular-nums transition-colors";
+  const step = (n: number, label: string, Icon: React.ElementType, iconFirst: boolean) =>
+    n >= 1 && n <= pages ? (
+      <Link href={pageHref(n)} className={cn(btn, "border border-border bg-card hover:border-primary/40")} aria-label={`${label} page`}>
+        {iconFirst && <Icon className="size-3.5" />}
+        <span className="hidden sm:inline">{label}</span>
+        {!iconFirst && <Icon className="size-3.5" />}
+      </Link>
+    ) : (
+      <span className={cn(btn, "border border-border/60 text-muted-foreground/50")} aria-disabled>
+        {iconFirst && <Icon className="size-3.5" />}
+        <span className="hidden sm:inline">{label}</span>
+        {!iconFirst && <Icon className="size-3.5" />}
+      </span>
+    );
+  return (
+    <nav aria-label="Saved sizings pages" className="flex flex-wrap items-center justify-between gap-3">
+      <span className="text-[13px] text-muted-foreground tabular-nums">
+        Showing <span className="font-semibold text-foreground">{nf.format(from)}–{nf.format(to)}</span> of {nf.format(total)}
+      </span>
+      {pages > 1 && (
+        <div className="flex items-center gap-1">
+          {step(page - 1, "Previous", ChevronLeftIcon, true)}
+          {pageList(page, pages).map((n, i) =>
+            n === null ? (
+              <span key={`gap-${i}`} className="px-1 text-[13px] text-muted-foreground">
+                …
+              </span>
+            ) : n === page ? (
+              <span key={n} aria-current="page" className={cn(btn, "bg-primary text-primary-foreground")}>
+                {n}
+              </span>
+            ) : (
+              <Link key={n} href={pageHref(n)} className={cn(btn, "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+                {n}
+              </Link>
+            )
+          )}
+          {step(page + 1, "Next", ChevronRightIcon, false)}
+        </div>
+      )}
+    </nav>
+  );
+}
+
 function netUsable(c: Parameters<typeof configToCalculatorInput>[0]): string {
   try {
     return formatBytes(calculate(configToCalculatorInput(c)).netUsableBytes, "TB");
@@ -143,31 +209,35 @@ function netUsable(c: Parameters<typeof configToCalculatorInput>[0]): string {
   }
 }
 
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
   await requireAdmin();
+  const rawPage = (await searchParams).page;
+  const requested = Math.floor(Number(Array.isArray(rawPage) ? rawPage[0] : rawPage)) || 1;
 
   const now = new Date();
   const day7 = new Date(now.getTime() - 7 * 86400_000);
   const day30 = new Date(now.getTime() - 30 * 86400_000);
 
-  const [flags, perfMode, configs, totalConfigs, totalPageViews, weekPageViews, pageViewsByPath] = await Promise.all([
+  const totalConfigs = await prisma.config.count();
+  const pages = Math.max(1, Math.ceil(totalConfigs / PAGE_SIZE));
+  const page = Math.min(Math.max(requested, 1), pages);
+
+  const [flags, perfMode, configs, weekConfigs, monthConfigs, policyCounts, totalPageViews, weekPageViews, pageViewsByPath] = await Promise.all([
     getFeatureFlags(),
     getPerfMode(),
-    prisma.config.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
-    prisma.config.count(),
+    prisma.config.findMany({ orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+    prisma.config.count({ where: { createdAt: { gte: day7 } } }),
+    prisma.config.count({ where: { createdAt: { gte: day30 } } }),
+    prisma.config.groupBy({ by: ["policyType"], _count: { policyType: true } }),
     prisma.pageView.count(),
     prisma.pageView.count({ where: { createdAt: { gte: day7 } } }),
     prisma.pageView.groupBy({ by: ["path"], _count: { path: true }, orderBy: { _count: { path: "desc" } }, take: 12 }),
   ]);
 
-  const weekConfigs = configs.filter((c) => c.createdAt >= day7).length;
-  const monthConfigs = configs.filter((c) => c.createdAt >= day30).length;
   const onCount = FEATURES.filter((f) => flags[f.key]).length + 1; // Size is always on
   const modeTitle = PERF_MODES.find((m) => m.mode === perfMode)!.title;
 
-  const byPolicy = new Map<string, number>();
-  for (const c of configs) byPolicy.set(c.policyType, (byPolicy.get(c.policyType) ?? 0) + 1);
-  const policyEntries = [...byPolicy.entries()].sort((a, b) => b[1] - a[1]);
+  const policyEntries = policyCounts.map((p) => [p.policyType, p._count.policyType] as const).sort((a, b) => b[1] - a[1]);
   const topViews = pageViewsByPath[0]?._count.path ?? 0;
 
   // Reference figures: what every throughput estimate is built from.
@@ -241,7 +311,7 @@ export default async function AdminPage() {
       </div>
 
       {/* Hero */}
-      <section className="relative grid gap-6 overflow-hidden rounded-[18px] bg-primary px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-10">
+      <section className="relative grid gap-6 overflow-hidden rounded-[18px] bg-hero px-5 py-[22px] text-white sm:px-[30px] lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-10">
         <div aria-hidden className="pointer-events-none absolute -right-[60px] -top-[90px] size-80 rounded-full bg-brand/[0.14] blur-[40px]" />
         <div className="relative flex min-w-0 flex-col gap-2">
           <div className="text-[13px] text-white/65">Right now</div>
@@ -314,13 +384,13 @@ export default async function AdminPage() {
                       aria-label={`${on ? "Turn off" : "Turn on"} ${f.label}`}
                       className={cn(
                         "relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/40",
-                        on ? "bg-primary" : "bg-[oklch(0.88_0.01_255)]"
+                        on ? "bg-primary dark:bg-brand" : "bg-control-track"
                       )}
                     >
                       <span
                         className={cn(
                           "inline-block size-5 rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.2)] transition-transform",
-                          on ? "translate-x-[23px] bg-brand" : "translate-x-[3px] bg-white"
+                          on ? "translate-x-[23px] bg-brand dark:bg-hero" : "translate-x-[3px] bg-white"
                         )}
                       />
                     </button>
@@ -419,11 +489,11 @@ export default async function AdminPage() {
       {/* Usage */}
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className={CARD}>
-          <SectionTitle icon={BookmarkIcon} title="Saved sizings by policy" sub={`Across the last ${nf.format(configs.length)} saved sizings`} />
+          <SectionTitle icon={BookmarkIcon} title="Saved sizings by policy" sub={`Across all ${nf.format(totalConfigs)} saved sizings`} />
           {policyEntries.length ? (
             <div className="flex flex-col gap-3">
               {policyEntries.map(([policy, count]) => {
-                const pct = configs.length ? Math.round((count / configs.length) * 100) : 0;
+                const pct = totalConfigs ? Math.round((count / totalConfigs) * 100) : 0;
                 return (
                   <div key={policy} className="flex flex-col gap-1.5">
                     <div className="flex items-baseline justify-between gap-3 text-[13px]">
@@ -473,11 +543,11 @@ export default async function AdminPage() {
       </div>
 
       {/* Saved sizings */}
-      <section className={CARD}>
+      <section id="saved-sizings" className={cn(CARD, "scroll-mt-20")}>
         <SectionTitle
           icon={BookmarkIcon}
           title="Saved sizings"
-          sub={`${nf.format(totalConfigs)} in total${totalConfigs > configs.length ? `, showing the latest ${configs.length}` : ""}. Net usable at the 90% stop-write threshold.`}
+          sub={`Newest first, ${PAGE_SIZE} per page. Net usable at the 90% stop-write threshold.`}
         />
         {configs.length ? (
           <div className="-mx-5 overflow-x-auto sm:-mx-[22px]">
@@ -530,6 +600,7 @@ export default async function AdminPage() {
         ) : (
           <Empty>No sizings saved yet.</Empty>
         )}
+        {configs.length > 0 && <Pagination page={page} pages={pages} total={totalConfigs} />}
       </section>
     </main>
   );

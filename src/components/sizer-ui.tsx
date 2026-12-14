@@ -25,7 +25,7 @@ export function PerfDisclaimer({ className, tone = "light" }: { className?: stri
       role="note"
       className={cn(
         "flex gap-2 rounded-lg border px-3 py-2 text-xs leading-[17px]",
-        tone === "dark" ? "border-white/15 bg-white/[0.06] text-white/75" : "border-[oklch(0.85_0.08_85)] bg-[oklch(0.97_0.03_85)] text-[oklch(0.35_0.06_70)]",
+        tone === "dark" ? "border-white/15 bg-white/[0.06] text-white/75" : "border-[oklch(0.85_0.08_85)] bg-[oklch(0.97_0.03_85)] text-[oklch(0.35_0.06_70)] dark:border-amber-400/30 dark:bg-amber-400/[0.08] dark:text-amber-100",
         className
       )}
     >
@@ -41,7 +41,7 @@ export function TipBox({ children, className, icon = false }: { children: React.
   return (
     <div
       className={cn(
-        "flex gap-2.5 rounded-[10px] bg-muted px-3.5 py-3 text-[13px] leading-[18px] text-[oklch(0.35_0.03_255)] animate-in fade-in slide-in-from-bottom-1 duration-200",
+        "flex gap-2.5 rounded-[10px] bg-muted px-3.5 py-3 text-[13px] leading-[18px] text-ink-soft animate-in fade-in slide-in-from-bottom-1 duration-200",
         className
       )}
     >
@@ -53,8 +53,8 @@ export function TipBox({ children, className, icon = false }: { children: React.
 
 export function WarningBox({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex gap-2.5 rounded-[10px] border border-amber-500/40 bg-amber-500/[0.08] px-3 py-2.5 text-[13px] leading-[18px] text-[oklch(0.35_0.03_255)]">
-      <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+    <div className="flex gap-2.5 rounded-[10px] border border-amber-500/40 bg-amber-500/[0.08] px-3 py-2.5 text-[13px] leading-[18px] text-ink-soft">
+      <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
       <span>{children}</span>
     </div>
   );
@@ -117,7 +117,7 @@ export function StepBadge({
     <span
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full font-bold",
-        done ? "bg-brand text-foreground" : current ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+        done ? "bg-brand text-brand-foreground" : current ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
         className
       )}
     >
@@ -194,11 +194,11 @@ export function LicenseBadge({
         className
       )}
     >
-      <span className={cn("text-[11px] font-semibold uppercase tracking-[0.05em]", tone === "dark" ? "text-white/60" : "text-[oklch(0.38_0.1_124)]")}>
+      <span className={cn("text-[11px] font-semibold uppercase tracking-[0.05em]", tone === "dark" ? "text-white/60" : "text-brand-ink-strong")}>
         {label}
       </span>
       <span className="font-semibold">{formatLicenseTiB(bytes)}</span>
-      {extra && <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-[oklch(0.38_0.1_124)]")}>{extra}</span>}
+      {extra && <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-brand-ink-strong")}>{extra}</span>}
     </span>
   );
 }
@@ -245,7 +245,7 @@ export function ThroughputBadge({
             <span className={tone === "dark" ? "text-white/40" : "text-muted-foreground/60"}> · </span>
             <span className={dim}>W</span> <span className="font-semibold">{formatGBps(e.write)}</span>
           </span>
-          <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-[oklch(0.38_0.1_124)]")}>{i === 0 ? extra : null}</span>
+          <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-brand-ink-strong")}>{i === 0 ? extra : null}</span>
         </span>
       ))}
       <span className={cn("col-span-4 text-[10.5px] font-medium italic", tone === "dark" ? "text-white/55" : "text-muted-foreground")}>{PERF_ESTIMATE_LABEL}</span>

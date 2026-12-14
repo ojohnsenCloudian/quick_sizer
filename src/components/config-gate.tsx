@@ -64,7 +64,7 @@ export function ConfigGate({ token }: { token: string }) {
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="flex w-full max-w-[420px] flex-col items-center gap-5 rounded-2xl border border-border/70 bg-card px-6 py-8 text-center shadow-[0_1px_2px_rgb(0_0_0/0.04)] sm:px-8">
           <div className="flex size-12 items-center justify-center rounded-full bg-brand/20">
-            <LockIcon className="size-5 text-[oklch(0.38_0.1_124)]" />
+            <LockIcon className="size-5 text-brand-ink-strong" />
           </div>
           <div>
             <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Shared sizing</h1>

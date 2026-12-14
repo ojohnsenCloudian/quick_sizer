@@ -295,7 +295,7 @@ export function perfBasisLabel(e: PerformanceEstimate): { text: string; tone: "g
 }
 
 export const BASIS_TONE_CLASS = {
-  good: "border-brand/50 bg-brand/[0.14] text-[oklch(0.38_0.1_124)]",
+  good: "border-brand/50 bg-brand/[0.14] text-brand-ink-strong",
   neutral: "border-border bg-muted text-foreground",
   warn: "border-amber-500/40 bg-amber-500/[0.1] text-amber-800",
 } as const;

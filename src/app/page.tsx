@@ -139,7 +139,7 @@ function Hero() {
               onBlur={() => setHover(null)}
               className={cn(
                 "block whitespace-nowrap pb-4 text-[44px] font-semibold leading-none tracking-[-0.04em] outline-none transition-colors duration-[250ms] sm:text-[60px] xl:text-[72px]",
-                idx === i ? "text-foreground" : "text-[oklch(0.86_0.01_255)]"
+                idx === i ? "text-foreground" : "text-headline-idle"
               )}
             >
               {v.label}
@@ -338,7 +338,7 @@ function QuickEstimate() {
   ];
 
   return (
-    <section className="relative grid grid-cols-1 items-center gap-8 overflow-hidden rounded-[18px] bg-primary px-6 py-7 text-white sm:px-8 md:grid-cols-[minmax(0,1fr)_auto]">
+    <section className="relative grid grid-cols-1 items-center gap-8 overflow-hidden rounded-[18px] bg-hero px-6 py-7 text-white sm:px-8 md:grid-cols-[minmax(0,1fr)_auto]">
       <div className="pointer-events-none absolute -right-20 -top-20 size-80 rounded-full bg-brand/15 blur-[40px]" />
       <div className="relative flex flex-col gap-[18px]">
         <div>

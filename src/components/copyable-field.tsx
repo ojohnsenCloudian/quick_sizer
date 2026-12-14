@@ -43,7 +43,7 @@ export function CopyableField({
           onClick={handleCopy}
           aria-label={`Copy ${label}`}
         >
-          {copied ? <CheckIcon className="text-emerald-600" /> : <CopyIcon />}
+          {copied ? <CheckIcon className="text-emerald-600 dark:text-emerald-400" /> : <CopyIcon />}
         </Button>
       </div>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

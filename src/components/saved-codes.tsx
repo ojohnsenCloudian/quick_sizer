@@ -75,7 +75,7 @@ function CodeTile({
             aria-label={`Copy ${label.toLowerCase()}`}
             className="inline-flex size-7 items-center justify-center rounded-[7px] border border-border bg-card hover:bg-muted"
           >
-            {copied ? <CheckIcon className="size-3.5 text-emerald-600" /> : <CopyIcon className="size-3.5" />}
+            {copied ? <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" /> : <CopyIcon className="size-3.5" />}
           </button>
         )}
       </div>
@@ -107,7 +107,7 @@ export function SavedDialog({
         {info && (
           <>
             <div className="flex flex-col gap-1.5 px-6 pt-6">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-brand/25 text-[oklch(0.38_0.1_124)]">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-brand/25 text-brand-ink-strong">
                 <CheckIcon className="size-5" strokeWidth={2.5} />
               </div>
               <DialogTitle className="mt-2 text-xl font-semibold tracking-[-0.01em]">Sizing saved</DialogTitle>

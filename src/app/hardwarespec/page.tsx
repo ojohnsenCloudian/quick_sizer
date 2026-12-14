@@ -137,7 +137,7 @@ function NoteCard({ icon: Icon, title, children }: { icon: typeof CpuIcon; title
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-card p-4 text-[13px] leading-[18px] text-muted-foreground">
       <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-        <Icon className="size-4 text-[oklch(0.45_0.12_124)]" />
+        <Icon className="size-4 text-brand-ink" />
         {title}
       </div>
       {children}
@@ -275,7 +275,7 @@ export default function HardwareSpecPage() {
                 <div className="text-xl font-semibold tracking-[-0.01em]">{formFactor.toUpperCase()} node</div>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
-                <span className="inline-flex h-[26px] items-center whitespace-nowrap rounded-full bg-brand/20 px-2.5 text-xs font-semibold text-[oklch(0.38_0.1_124)]">
+                <span className="inline-flex h-[26px] items-center whitespace-nowrap rounded-full bg-brand/20 px-2.5 text-xs font-semibold text-brand-ink-strong">
                   {spec.dataDriveCount}
                 </span>
                 <span className="inline-flex h-[26px] items-center whitespace-nowrap rounded-full bg-muted px-2.5 text-xs font-semibold">
@@ -301,7 +301,7 @@ export default function HardwareSpecPage() {
                   )}
                 >
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                    <g.icon className="size-3.5 text-[oklch(0.45_0.12_124)]" />
+                    <g.icon className="size-3.5 text-brand-ink" />
                     {g.title}
                   </div>
                   {g.rows.map(([label, value]) => (
@@ -319,7 +319,7 @@ export default function HardwareSpecPage() {
           <div className="flex flex-col gap-2.5">
             <span className="font-semibold">Hardware notes</span>
             <div className="flex gap-3 rounded-xl border border-brand/40 bg-brand/[0.08] px-4 py-3.5">
-              <InfoIcon className="mt-0.5 size-4 shrink-0 text-[oklch(0.45_0.12_124)]" />
+              <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand-ink" />
               <div>
                 <strong>Metadata always on NVMe.</strong> HyperStore stores object metadata and the Cassandra ring on
                 dedicated NVMe drives — even in HDD configurations. Plan for at least 2 separate NVMe SSDs per node, in

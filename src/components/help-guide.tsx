@@ -34,7 +34,7 @@ const TOC = [
   ["units", "TB vs TiB"],
 ] as const;
 
-const BODY = "text-[oklch(0.35_0.03_255)]";
+const BODY = "text-ink-soft";
 const STOP_PCT = Math.round(STOPWRITE_THRESHOLD_PCT * 100);
 
 function fmtTb(tb: number) {
@@ -65,7 +65,7 @@ function Callout({ tone = "info", children }: { tone?: "info" | "warn"; children
         tone === "info" ? "border-brand/40 bg-brand/8" : "border-amber-500/40 bg-amber-500/8"
       )}
     >
-      <Icon className={cn("mt-0.5 size-3.5 shrink-0", tone === "info" ? "text-[oklch(0.45_0.12_124)]" : "text-amber-600")} />
+      <Icon className={cn("mt-0.5 size-3.5 shrink-0", tone === "info" ? "text-brand-ink" : "text-amber-600 dark:text-amber-400")} />
       <span>{children}</span>
     </div>
   );
@@ -80,7 +80,7 @@ function StepCards({ steps, cols, highlight }: { steps: [string, string][]; cols
             <span
               className={cn(
                 "inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
-                i === highlight ? "bg-brand text-foreground" : "bg-primary text-primary-foreground"
+                i === highlight ? "bg-brand text-brand-foreground" : "bg-primary text-primary-foreground"
               )}
             >
               {i + 1}
@@ -151,7 +151,7 @@ function Switch({ on, onToggle, label }: { on: boolean; onToggle: () => void; la
       aria-checked={on}
       aria-label={label}
       onClick={onToggle}
-      className={cn("relative h-[22px] w-9 shrink-0 rounded-full transition-colors", on ? "bg-primary" : "bg-[oklch(0.85_0.01_255)]")}
+      className={cn("relative h-[22px] w-9 shrink-0 rounded-full transition-colors", on ? "bg-primary dark:bg-brand" : "bg-control-track")}
     >
       <span
         className={cn(
@@ -405,7 +405,7 @@ function FlowRow({
         highlight ? "border border-brand/50 bg-brand/15" : "bg-muted/70"
       )}
     >
-      <Icon className={cn("size-[18px] shrink-0", highlight ? "text-[oklch(0.38_0.1_124)]" : "text-muted-foreground")} />
+      <Icon className={cn("size-[18px] shrink-0", highlight ? "text-brand-ink-strong" : "text-muted-foreground")} />
       <div className="min-w-0 flex-1">
         <div className="font-semibold">{title}</div>
         <div className="text-xs text-muted-foreground">{sub}</div>
@@ -491,19 +491,19 @@ function WorkedExample() {
               })}
             </div>
           ) : (
-            <span className="text-xs text-amber-700">Erasure coding needs at least 5 nodes (3+2).</span>
+            <span className="text-xs text-amber-700 dark:text-amber-300">Erasure coding needs at least 5 nodes (3+2).</span>
           )}
         </div>
         <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
-          <div className="bg-[#bfe13a] transition-[width] duration-300" style={{ width: `${eff * 90}%` }} />
-          <div className="bg-[#e3f0a3] transition-[width] duration-300" style={{ width: `${eff * 10}%` }} />
-          <div className="bg-[#cfd3db] transition-[width] duration-300" style={{ width: `${r ? (1 - eff) * 100 : 0}%` }} />
+          <div className="bg-viz-lime transition-[width] duration-300" style={{ width: `${eff * 90}%` }} />
+          <div className="bg-viz-lime-soft transition-[width] duration-300" style={{ width: `${eff * 10}%` }} />
+          <div className="bg-viz-grey transition-[width] duration-300" style={{ width: `${r ? (1 - eff) * 100 : 0}%` }} />
         </div>
         <div className="flex flex-wrap gap-2.5 text-[11px] text-muted-foreground">
           {[
-            ["#bfe13a", "usable"],
-            ["#e3f0a3", "stop-write"],
-            ["#cfd3db", "parity"],
+            ["var(--viz-lime)", "usable"],
+            ["var(--viz-lime-soft)", "stop-write"],
+            ["var(--viz-grey)", "parity"],
           ].map(([c, l]) => (
             <span key={l} className="flex items-center gap-1">
               <span className="size-[7px] rounded-[2px]" style={{ background: c }} />
@@ -632,7 +632,7 @@ function Policies() {
               <div className={cn("text-[13px] leading-[19px] text-pretty", BODY)}>{p.text}</div>
               {p.warn && (
                 <div className={cn("flex gap-2 rounded-[9px] border border-amber-500/40 bg-amber-500/8 px-2.5 py-2 text-xs leading-4", BODY)}>
-                  <TriangleAlertIcon className="mt-px size-[13px] shrink-0 text-amber-600" />
+                  <TriangleAlertIcon className="mt-px size-[13px] shrink-0 text-amber-600 dark:text-amber-400" />
                   <span>{p.warn}</span>
                 </div>
               )}
@@ -651,7 +651,7 @@ function Policies() {
                 <div className="mt-px font-semibold text-foreground">{p.best}</div>
               </div>
               <div className="col-span-2 flex h-1.5 overflow-hidden rounded-full bg-border">
-                <div className="bg-[#bfe13a]" style={{ width: `${p.bar}%` }} />
+                <div className="bg-viz-lime" style={{ width: `${p.bar}%` }} />
               </div>
             </div>
           </div>
@@ -709,7 +709,7 @@ function SchemeGrid() {
                 <span className="font-semibold tabular-nums">{eff}%</span>
               </div>
               <div className="flex h-[5px] overflow-hidden rounded-full bg-border">
-                <div className="bg-[#bfe13a]" style={{ width: `${eff}%` }} />
+                <div className="bg-viz-lime" style={{ width: `${eff}%` }} />
               </div>
               <div className="text-[11px] leading-[15px] text-muted-foreground">
                 {s.k + s.m} nodes min · survives {s.m} failures{dist ? ` · ${sites.join("/")}-DC ok` : ""}
@@ -758,9 +758,9 @@ function ExpansionDemo() {
           proportion to node capacity, so mixed node sizes work, but very uneven nodes fill at different rates.
         </div>
         <div className="flex flex-col gap-2 text-[13px]">
-          <LegendRow color="#1f2a44" label="Existing nodes" value={after ? tb(x.existingNet) : "—"} />
-          <LegendRow color="#bfe13a" label="New nodes" value={after ? `+${tb(x.addedNet)}` : "—"} />
-          {showScheme && <LegendRow color="#e3f0a3" label={`Moving everything to ${sug?.label}`} value={`+${tb(x.schemeGain)}`} />}
+          <LegendRow color="var(--viz-navy)" label="Existing nodes" value={after ? tb(x.existingNet) : "—"} />
+          <LegendRow color="var(--viz-lime)" label="New nodes" value={after ? `+${tb(x.addedNet)}` : "—"} />
+          {showScheme && <LegendRow color="var(--viz-lime-soft)" label={`Moving everything to ${sug?.label}`} value={`+${tb(x.schemeGain)}`} />}
           <div className="flex items-center gap-2 border-t border-border pt-2">
             <span className="w-[9px]" />
             <span className="whitespace-nowrap font-semibold">Net usable after</span>
@@ -768,9 +768,9 @@ function ExpansionDemo() {
           </div>
         </div>
         <div className="flex h-3 overflow-hidden rounded-full bg-muted">
-          <div className="bg-[#1f2a44] transition-[width] duration-300" style={{ width: `${pct(x.existingNet)}%` }} />
-          <div className="bg-[#bfe13a] transition-[width] duration-300" style={{ width: `${pct(x.addedNet)}%` }} />
-          <div className="bg-[#e3f0a3] transition-[width] duration-300" style={{ width: `${showScheme ? pct(x.schemeGain) : 0}%` }} />
+          <div className="bg-viz-navy transition-[width] duration-300" style={{ width: `${pct(x.existingNet)}%` }} />
+          <div className="bg-viz-lime transition-[width] duration-300" style={{ width: `${pct(x.addedNet)}%` }} />
+          <div className="bg-viz-lime-soft transition-[width] duration-300" style={{ width: `${showScheme ? pct(x.schemeGain) : 0}%` }} />
         </div>
       </div>
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-background px-4 py-3.5">

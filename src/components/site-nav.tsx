@@ -9,6 +9,17 @@ import { cn } from "@/lib/utils";
 import { useUnderline } from "@/components/use-underline";
 import { useFeatures } from "@/components/feature-flags";
 import { isPathEnabled } from "@/lib/feature-list";
+import { ThemeToggle } from "@/components/theme-toggle";
+
+/** The Cloudian wordmark, with light lettering in dark mode. */
+function Logo({ className, priority }: { className: string; priority?: boolean }) {
+  return (
+    <>
+      <Image src="/cloudian-logo-nav.png" alt="Cloudian" width={502} height={95} className={cn(className, "dark:hidden")} priority={priority} />
+      <Image src="/cloudian-logo-nav-dark.png" alt="Cloudian" width={502} height={95} className={cn(className, "hidden dark:block")} priority={priority} />
+    </>
+  );
+}
 
 const ALL_TOOLS = [
   {
@@ -121,7 +132,7 @@ function TopRow({ openSaved, pathname }: { openSaved: boolean; pathname: string 
   return (
     <div className="flex items-center justify-between gap-4">
       <Link href="/" className="flex shrink-0 items-center">
-        <Image src="/cloudian-logo-nav.png" alt="Cloudian" width={502} height={95} className="h-[22px] w-auto" priority />
+        <Logo className="h-[22px] w-auto" priority />
       </Link>
       <div className="flex items-center gap-1.5 text-[13px] font-medium">
         {openSaved && <OpenSaved variant="pill" />}
@@ -135,6 +146,7 @@ function TopRow({ openSaved, pathname }: { openSaved: boolean; pathname: string 
         >
           {HELP.label}
         </Link>
+        <ThemeToggle className="ml-1" />
       </div>
     </div>
   );
@@ -166,7 +178,7 @@ function Headline({ tools, active, sentinel }: { tools: readonly Tool[]; active:
               onBlur={() => setHover(null)}
               className={cn(
                 "block whitespace-nowrap pb-3.5 text-[22px] font-semibold leading-none tracking-[-0.035em] outline-none transition-colors duration-[250ms] sm:text-[36px] md:text-[44px]",
-                idx === i ? "text-foreground" : "text-[oklch(0.86_0.01_255)]"
+                idx === i ? "text-foreground" : "text-headline-idle"
               )}
             >
               {t.label}
@@ -210,7 +222,7 @@ function CompactBar({
     >
       <div className="mx-auto flex h-12 w-full max-w-[1120px] items-center gap-5 px-4 text-sm sm:px-6">
         <Link href="/" className="hidden shrink-0 sm:block">
-          <Image src="/cloudian-logo-nav.png" alt="Cloudian" width={502} height={95} className="h-[18px] w-auto" />
+          <Logo className="h-[18px] w-auto" />
         </Link>
         <nav aria-label="Tools" className="flex h-full min-w-0 items-center gap-3.5 overflow-x-auto [scrollbar-width:none] sm:gap-[18px]">
           {tools.map((t, i) => (
@@ -239,6 +251,7 @@ function CompactBar({
           >
             {HELP.label}
           </Link>
+          <ThemeToggle size="sm" className="ml-1" />
         </div>
       </div>
     </div>
