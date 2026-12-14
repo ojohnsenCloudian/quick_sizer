@@ -81,6 +81,8 @@ export interface ChartProps<Row extends object> {
    * panels (~350px) so labels stay legible. Donut size follows the CSS var --gr-donut (default 128px).
    */
   readonly density?: "comfortable" | "compact";
+  /** Quick Sizer: line/area only, a dashed vertical marker at this row index (e.g. the current setting). */
+  readonly marker?: number;
   readonly className?: string;
   readonly style?: CSSProperties;
   readonly role?: string;
@@ -291,6 +293,7 @@ interface Ctx {
   readonly ring: string;
   readonly uid: string;
   readonly compact: boolean;
+  readonly marker?: number;
 }
 
 interface Body {
@@ -355,7 +358,7 @@ function XLabels({
 }
 
 function lineArea(c: Ctx): Body {
-  const { rows, xs, keys, theme, fmt, hi, setHi, ring, uid, unit } = c;
+  const { rows, xs, keys, theme, fmt, hi, setHi, ring, uid, unit, marker } = c;
   const n = rows.length;
   const cols = keys.map((k) => rows.map((o) => num(o[k])));
   const max = Math.max(1, ...cols.flat());
@@ -402,6 +405,14 @@ function lineArea(c: Ctx): Body {
             .reverse()}
           {h != null && (
             <line x1={r1(pts[0][h][0])} x2={r1(pts[0][h][0])} y1={0} y2={BASE} stroke="var(--ink)" strokeOpacity={0.25} strokeDasharray="2 4" />
+          )}
+          {marker != null && marker >= 0 && marker < n && (
+            <g>
+              <line x1={r1(X(marker))} x2={r1(X(marker))} y1={0} y2={BASE} stroke="var(--ink)" strokeOpacity={0.55} strokeDasharray="4 4" />
+              {pts.map((p, j) => (
+                <circle key={j} cx={r1(p[marker][0])} cy={r1(p[marker][1])} r={4.5} fill={color(j)} stroke={ring} strokeWidth={2.5} />
+              ))}
+            </g>
           )}
           {theme.labels &&
             pts[0] &&
@@ -1281,7 +1292,7 @@ function ChartRoot<Row extends object>(props: ChartProps<Row>) {
   };
 
   const ring = surface === "solid" ? "var(--card)" : dark ? "#151821" : "#ffffff";
-  const ctx: Ctx = { type, rows, xs, xKey: x, keys: safeKeys, theme, palette, fmt, unit, hi: hover.i, hj: hover.j, setHi, ring, uid, compact };
+  const ctx: Ctx = { type, rows, xs, xKey: x, keys: safeKeys, theme, palette, fmt, unit, hi: hover.i, hj: hover.j, setHi, ring, uid, compact, marker: props.marker };
   const body = rows.length ? BUILDERS[type](ctx) : { count: 0, node: <EmptyPlot /> };
   const count = body.count;
 

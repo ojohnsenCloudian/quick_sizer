@@ -13,6 +13,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/new": "Size",
   "/expansion": "Expand",
   "/hardwarespec": "Hardware guide",
+  "/kvcache": "KV cache",
   "/mcp": "MCP",
   "/help": "Help",
 };

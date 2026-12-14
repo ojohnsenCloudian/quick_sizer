@@ -4,8 +4,22 @@
     {
       "name": "quick_sizer-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 5344
+    },
+    {
+      "name": "quick_sizer-dev-alt",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "next",
+        "dev",
+        "-p",
+        "5345"
+      ],
+      "port": 5345
     }
   ]
 }

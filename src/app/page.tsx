@@ -30,6 +30,12 @@ const VERBS = [
     cta: "Open the hardware guide",
   },
   {
+    label: "KV cache",
+    href: "/kvcache",
+    desc: "for GPU inference: see the S3 load a deployment with KV-cache offload puts on HyperStore, in requests and GB/s.",
+    cta: "Open the KV-cache explorer",
+  },
+  {
     label: "MCP",
     href: "/mcp",
     desc: "from my AI assistant. Connect Claude, ChatGPT or Claude Code once and size clusters in plain language.",

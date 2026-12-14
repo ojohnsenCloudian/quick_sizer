@@ -25,6 +25,11 @@ const TOOLS = [
     desc: "Reference specs for HDD and all-flash nodes, ready to send into the sizer.",
   },
   {
+    label: "KV cache",
+    href: "/kvcache",
+    desc: "The S3 load a GPU inference deployment with KV-cache offload puts on HyperStore.",
+  },
+  {
     label: "MCP",
     href: "/mcp",
     desc: "Connect Claude, ChatGPT or Claude Code and size clusters from inside the conversation.",
@@ -40,7 +45,8 @@ function routeInfo(pathname: string): { active: number; headline: boolean } {
   if (pathname.startsWith("/new")) return { active: 0, headline: true };
   if (pathname.startsWith("/expansion")) return { active: 1, headline: true };
   if (pathname.startsWith("/hardwarespec")) return { active: 2, headline: true };
-  if (pathname.startsWith("/mcp")) return { active: 3, headline: true };
+  if (pathname.startsWith("/kvcache")) return { active: 3, headline: true };
+  if (pathname.startsWith("/mcp")) return { active: 4, headline: true };
   // Help is headed by the headline too, with no tool selected.
   if (pathname.startsWith("/help")) return { active: -1, headline: true };
   // A saved sizing is still the sizer, just without the big headline.
@@ -195,7 +201,7 @@ function CompactBar({
         <Link href="/" className="hidden shrink-0 sm:block">
           <Image src="/cloudian-logo-nav.png" alt="Cloudian" width={502} height={95} className="h-[18px] w-auto" />
         </Link>
-        <nav aria-label="Tools" className="flex h-full items-center gap-3.5 sm:gap-[18px]">
+        <nav aria-label="Tools" className="flex h-full min-w-0 items-center gap-3.5 overflow-x-auto [scrollbar-width:none] sm:gap-[18px]">
           {TOOLS.map((t, i) => (
             <Link
               key={t.href}
