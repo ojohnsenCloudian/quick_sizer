@@ -1,6 +1,6 @@
 import { type NextRequest } from "next/server";
 import { getFeatureFlags, getPerfMode } from "@/lib/features";
-import { estimateForLayout, estimatePerformance, expansionThroughputNote, formatGBps, NO_FLASH_FIGURES, perfBasisNote, type PerfMode, type ThroughputResult } from "@/lib/performance";
+import { estimateForLayout, estimatePerformance, expansionThroughputNote, formatGBps, perfBasisNote, type PerfMode, type ThroughputResult } from "@/lib/performance";
 import { expansionPerformance } from "@/lib/expansion";
 import { getBaseUrl } from "@/lib/base-url";
 import {
@@ -78,7 +78,7 @@ const TOOLS = [
       "Calculate net usable storage capacity for a Cloudian HyperStore cluster. " +
       "Returns raw capacity, post-policy capacity, and net writable capacity (after the 90% stop-write threshold). " +
       "`to_license` is the net writable capacity in TiB, the unit HyperStore licenses are sold in; always quote it alongside the result. " +
-      "`estimated_throughput` is an estimated read and write GB/s for HDD nodes from Cloudian test figures; present it as an estimate. " +
+      "`estimated_throughput` is an estimated read and write GB/s from Cloudian test figures for HDD and all-flash nodes (flash is assumed from flash-only drive sizes); present it as an estimate. " +
       "Multi-DC policies require the same number of nodes in every data center: if `nodes` doesn't divide evenly " +
       "by the policy's DC count the result is `valid: false` with no capacity, and `suggestions` lists the nearest " +
       "valid node counts with their capacity. Never report capacity for an invalid configuration.",
@@ -226,15 +226,18 @@ const TOOLS = [
   {
     name: "estimate_throughput",
     description:
-      "Estimate S3 read and write throughput for HyperStore HDD nodes with any number of drives per node (1-200), " +
+      "Estimate S3 read and write throughput for HyperStore HDD or all-flash nodes with any number of drives per node (1-200), " +
       "without a capacity sizing. Based on Cloudian test figures: a 1U node with 12 HDDs (70 MB/s read, 35 MB/s write per drive) " +
       "and a 4U node with 45 HDDs (2.0 GB/s read, 1.35 GB/s write per node); other drive counts are interpolated linearly per node between them, or use the nearest per-drive rate outside 12-45. " +
-      "Whether writes are scaled by the protection policy is a server setting; the answer says which. There are no figures for flash nodes yet. " +
+      "Flash (media: flash) comes from Cloudian tests: 3 all-flash nodes on RF3 reached 21.6 GB/s read and 5.7 GB/s write with 1 MiB objects " +
+      "(7.2 / 1.9 GB/s per node); they were network-bound, so flash is rated per node whatever the drive count. " +
+      "Whether writes are scaled by the protection policy is a server setting; the answer says which. " +
       "Present the result as an estimate.",
     inputSchema: {
       type: "object",
       properties: {
-        drivesPerNode: { type: "number", description: "HDDs per node, 1-200." },
+        drivesPerNode: { type: "number", description: "Drives per node, 1-200." },
+        media: { type: "string", enum: ["hdd", "flash"], description: "Drive media (default hdd)." },
         nodes: { type: "number", description: "Number of nodes (default 1)." },
         policyType: {
           type: "string",
@@ -283,11 +286,11 @@ function unevenSplit(nodes: number, dcCount: Dc) {
   };
 }
 
-/** Estimated throughput block for MCP answers; HDD figures, so callers skip it for flash. */
+/** Estimated throughput block for MCP answers. */
 function throughputJson(e: ThroughputResult) {
-  if (e === "flash") return NO_FLASH_FIGURES;
   if (!e) return undefined;
   return {
+    media: e.mixed ? undefined : e.media === "flash" ? "flash" : "HDD",
     read: formatGBps(e.read),
     write: formatGBps(e.write),
     ...(e.mixed ? {} : { per_node: `${formatGBps(e.readPerNode)} read, ${formatGBps(e.writePerNode)} write` }),
@@ -617,7 +620,7 @@ function toolSizeToTarget(args: Record<string, unknown>, origin: string, mode: P
     efficiency_pct: Math.round(o.result.efficiency * 1000) / 10,
     survives: toleranceText(o),
     estimated_throughput:
-      o.model.media === "hdd" ? throughputJson(estimatePerformance(o.input.nodes, o.input.drivesPerNode, o.input, mode)) : NO_FLASH_FIGURES,
+      throughputJson(estimatePerformance(o.input.nodes, o.input.drivesPerNode, o.input, mode, o.model.media)),
     url: `${origin}${sizerHref(o)}`,
   });
   const limit = Math.min(Math.max(Math.floor(Number(args.limit ?? 5)) || 5, 1), 25);
@@ -646,16 +649,17 @@ function toolEstimateThroughput(args: Record<string, unknown>, mode: PerfMode) {
   const policy = policyType
     ? { policyType, rfCopies: num(args.rfCopies), rfCopiesDc1: num(args.rfCopiesDc1), rfCopiesDc2: num(args.rfCopiesDc2), ecK: num(args.ecK), ecM: num(args.ecM) }
     : null;
-  const e = estimatePerformance(nodes, drives, policy, mode)!;
+  const media = args.media === "flash" ? "flash" : "hdd";
+  const e = estimatePerformance(nodes, drives, policy, mode, media)!;
   return textContent({
-    media: "HDD",
+    media: media === "flash" ? "flash" : "HDD",
     nodes,
     drives_per_node: drives,
     scaling: mode === "policy" ? (policy ? `writes divided by the policy's x${+e.writeOverhead.toFixed(2)} write overhead` : "writes before any policy overhead (no policy given)") : "figures as measured; the protection policy does not change them",
     cluster: { read: formatGBps(e.read), write: formatGBps(e.write) },
     per_node: { read: formatGBps(e.readPerNode), write: formatGBps(e.writePerNode / e.writeOverhead) },
     per_drive: { read: `${e.readPerDrive.toFixed(1)} MB/s`, write: `${e.writePerDrive.toFixed(1)} MB/s` },
-    basis: e.basis === "measured" ? "tested layout" : e.basis === "blended" ? "between the tested 12- and 45-drive layouts" : "outside the tested 12-45 drives; indicative only",
+    basis: media === "flash" ? "tested all-flash nodes (RF3, 1 MiB objects); network-bound, drive count doesn't change it" : e.basis === "measured" ? "tested layout" : e.basis === "blended" ? "between the tested 12- and 45-drive layouts" : "outside the tested 12-45 drives; indicative only",
     note: perfBasisNote(e),
   });
 }

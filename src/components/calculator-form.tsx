@@ -865,7 +865,7 @@ export function CalculatorForm({
                 <span className="size-2 rounded-full bg-brand" />
                 Live estimate <strong className="text-foreground tabular-nums">{fmt(result.netUsableBytes)}</strong> usable ·{" "}
                 <strong className="text-foreground tabular-nums">{formatLicenseTiB(result.netUsableBytes)}</strong> to license
-                {perf && perf !== "flash" && (
+                {perf && (
                   <>
                     {" "}
                     · <strong className="text-foreground tabular-nums">{formatGBps(perf.read)}</strong> read

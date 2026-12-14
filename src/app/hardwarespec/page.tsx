@@ -160,7 +160,7 @@ export default function HardwareSpecPage() {
   const rawTb = nodes * drives * size;
   const perfMode = usePerfMode();
   // No protection policy is chosen here, so writes are shown before any policy overhead.
-  const perf = driveType === "hdd" ? estimatePerformance(nodes, drives, null, perfMode) : null;
+  const perf = estimatePerformance(nodes, drives, null, perfMode, driveType);
   const nodeHint =
     nodes % perChassis !== 0
       ? `A 4U chassis holds ${perChassis} nodes; use an even node count`
@@ -464,13 +464,11 @@ export default function HardwareSpecPage() {
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {formatGBps(perf.readPerNode)} read, {formatGBps(perf.writePerNode)} write per node
-                  {perf.basis === "measured" ? " · tested" : " · estimated"}
+                  {perf.media === "flash" ? " · tested flash" : perf.basis === "measured" ? " · tested" : " · estimated"}
                   {perfMode === "policy" && ". Writes drop once a protection policy is applied."}
                 </div>
               </>
-            ) : (
-              <div className="text-xs text-muted-foreground">No figures for flash nodes yet.</div>
-            )}
+            ) : null}
           </div>
           <Link
             href={sizerHref}

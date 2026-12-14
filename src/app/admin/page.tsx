@@ -1,7 +1,7 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { logoutAction, setFeatureAction, setPerfModeAction } from "@/app/admin/actions";
 import { getFeatureFlags, getPerfMode } from "@/lib/features";
-import { PERF_REFERENCES, type PerfMode } from "@/lib/performance";
+import { FLASH_REFERENCE, PERF_REFERENCES, type PerfMode } from "@/lib/performance";
 import { FEATURES } from "@/lib/feature-list";
 import { prisma } from "@/lib/db";
 import { POLICY_LABELS, type PolicyType } from "@/lib/calculator";
@@ -198,7 +198,7 @@ export default async function AdminPage() {
                 ({r.readMBps.toFixed(0)} / {r.writeMBps.toFixed(0)} MB/s per drive)
               </span>
             ))}
-            . Any drive count works: between 12 and 45 drives the per-node rate is interpolated linearly; outside that range the nearest tested per-drive rate is used. Flash nodes have no figures yet. Defined in src/lib/performance.ts.
+            . Any drive count works: between 12 and 45 drives the per-node rate is interpolated linearly; outside that range the nearest tested per-drive rate is used. <span className="font-semibold text-foreground">Flash, per node:</span> {FLASH_REFERENCE.readPerNode} GB/s read, {FLASH_REFERENCE.writePerNode} GB/s write, from tests ({FLASH_REFERENCE.label}: {FLASH_REFERENCE.readGBps} / {FLASH_REFERENCE.writeGBps} GB/s); network-bound, so the drive count doesn&apos;t change it. Defined in src/lib/performance.ts.
           </div>
         </CardContent>
       </Card>

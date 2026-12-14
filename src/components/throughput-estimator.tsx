@@ -7,10 +7,22 @@ import { ArrowRightIcon, GaugeIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePerfMode } from "@/components/feature-flags";
 import { NodeThroughputCurve } from "@/components/charts/NodeThroughputCurve";
-import { estimatePerformance, formatGBps, perfBasisNote, PERF_REFERENCES, writeOverhead } from "@/lib/performance";
+import {
+  BASIS_TONE_CLASS,
+  estimatePerformance,
+  FLASH_REFERENCE,
+  formatGBps,
+  perfBasisLabel,
+  perfBasisNote,
+  PERF_REFERENCES,
+  writeOverhead,
+  type PerfMedia,
+} from "@/lib/performance";
+import { Segmented } from "@/components/sizer-ui";
 import type { CalculatorInput } from "@/lib/calculator";
 
-const DRIVE_CHIPS = [12, 24, 30, 45, 60, 90];
+const DRIVE_CHIPS: Record<PerfMedia, number[]> = { hdd: [12, 24, 30, 45, 60, 90], flash: [10, 22] };
+const MEDIA_LABEL = { HDD: "hdd", Flash: "flash" } as const;
 const MAX_DRIVES = 200;
 const MAX_NODES = 500;
 
@@ -84,20 +96,16 @@ export function ThroughputEstimator() {
   const [drivesText, setDrivesText] = useState("36");
   const [nodesText, setNodesText] = useState("6");
   const [policyIdx, setPolicyIdx] = useState(2);
+  const [media, setMedia] = useState<PerfMedia>("hdd");
 
   const drives = parseCount(drivesText, MAX_DRIVES);
   const nodes = parseCount(nodesText, MAX_NODES);
   const policy = POLICIES[policyIdx].input;
-  const e = drives && nodes ? estimatePerformance(nodes, drives, policy, perfMode) : null;
+  const e = drives && nodes ? estimatePerformance(nodes, drives, policy, perfMode, media) : null;
+  const F = FLASH_REFERENCE;
   const marker = drives ? CURVE.reduce((best, p, i) => (Math.abs(p.drives - drives) < Math.abs(CURVE[best].drives - drives) ? i : best), 0) : undefined;
 
-  const basisLabel = !e
-    ? null
-    : e.basis === "measured"
-      ? { text: "Tested layout", cls: "border-brand/50 bg-brand/[0.14] text-[oklch(0.38_0.1_124)]" }
-      : e.basis === "blended"
-        ? { text: "Between tested layouts", cls: "border-border bg-muted text-foreground" }
-        : { text: "Outside the tested 12–45 drives", cls: "border-amber-500/40 bg-amber-500/[0.1] text-amber-800" };
+  const basisLabel = e ? perfBasisLabel(e) : null;
 
   return (
     <section className="flex flex-col gap-5 rounded-2xl border border-border/70 bg-card px-[22px] py-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
@@ -108,8 +116,8 @@ export function ThroughputEstimator() {
             Throughput for any drive count
           </h2>
           <p className="max-w-[640px] text-[13px] leading-[18px] text-muted-foreground">
-            Estimated S3 throughput for HDD nodes with any number of drives, not only the orderable layouts. Based on the tested 1U 12-drive and 4U
-            45-drive nodes, with a straight line between them.
+            Estimated S3 throughput for nodes with any number of drives, not only the orderable layouts. HDD is based on the tested 1U 12-drive
+            and 4U 45-drive nodes, with a straight line between them; flash on tested all-flash nodes.
           </p>
         </div>
         <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
@@ -120,9 +128,21 @@ export function ThroughputEstimator() {
       <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         {/* inputs */}
         <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium">Drive media</span>
+            <Segmented
+              options={["HDD", "Flash"] as const}
+              value={media === "flash" ? "Flash" : "HDD"}
+              onChange={(v) => {
+                const next = MEDIA_LABEL[v];
+                setMedia(next);
+                setDrivesText(String(next === "flash" ? 22 : 36));
+              }}
+            />
+          </div>
           <Field label="Drives per node" value={drivesText} onChange={setDrivesText} max={MAX_DRIVES} hint={`Any number from 1 to ${MAX_DRIVES}.`} />
           <div className="-mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Common drive counts">
-            {DRIVE_CHIPS.map((d) => (
+            {DRIVE_CHIPS[media].map((d) => (
               <button
                 key={d}
                 type="button"
@@ -178,10 +198,15 @@ export function ThroughputEstimator() {
                   write={formatGBps(e.writePerNode / e.writeOverhead)}
                   sub={e.writeOverhead > 1 ? `${formatGBps(e.writePerNode)} to disk` : undefined}
                 />
-                <Figure label="Per drive" read={`${nf(e.readPerDrive, 1)} MB/s`} write={`${nf(e.writePerDrive, 1)} MB/s`} sub="before policy" />
+                <Figure
+                  label="Per drive"
+                  read={`${nf(e.readPerDrive, 1)} MB/s`}
+                  write={`${nf(e.writePerDrive, 1)} MB/s`}
+                  sub={media === "flash" ? "share of the node; network-bound" : "before policy"}
+                />
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                {basisLabel && <span className={cn("rounded-full border px-2.5 py-0.5 font-semibold", basisLabel.cls)}>{basisLabel.text}</span>}
+                {basisLabel && <span className={cn("rounded-full border px-2.5 py-0.5 font-semibold", BASIS_TONE_CLASS[basisLabel.tone])}>{basisLabel.text}</span>}
                 <span>{perfBasisNote(e)}</span>
               </div>
             </>
@@ -189,6 +214,19 @@ export function ThroughputEstimator() {
             <div className="rounded-xl bg-muted/60 px-4 py-6 text-center text-[13px] text-muted-foreground">Enter drives per node and nodes to see an estimate.</div>
           )}
 
+          {media === "flash" ? (
+            <div className="flex flex-col gap-2 rounded-xl border border-border/70 px-4 py-3.5 text-[13px] leading-[19px]">
+              <span className="font-semibold">Where the flash figures come from</span>
+              <p className="text-muted-foreground">
+                Tested on {F.nodes} all-flash nodes with RF3 and 1 MiB objects: <strong className="text-foreground">{F.readGBps} GB/s read</strong> and{" "}
+                <strong className="text-foreground">{F.writeGBps} GB/s write</strong>, about {F.readPerNode} and {F.writePerNode} GB/s per node.
+              </p>
+              <p className="text-muted-foreground">
+                The network set the limit, not the NVMe drives, so throughput is rated per node and the drive count doesn&apos;t change it.{" "}
+                {F.readPerNode} GB/s per node needs roughly 60 Gbit/s of network; on the base 2× 10 GbE a node would top out near 2.5 GB/s.
+              </p>
+            </div>
+          ) : (
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[13px] font-semibold">Per node, by drives per node</span>
@@ -215,6 +253,7 @@ export function ThroughputEstimator() {
               . Beyond 45 drives the 4U per-drive rate is used; treat those figures as indicative.
             </p>
           </div>
+          )}
 
           {drives && nodes && (
             <Link

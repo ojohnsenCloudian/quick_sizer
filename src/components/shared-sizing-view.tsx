@@ -11,7 +11,7 @@ import { LicenseBadge, ThroughputBadge } from "@/components/sizer-ui";
 import { Figure } from "@/components/throughput-estimator";
 import { POLICY_DESCRIPTIONS } from "@/components/calculator-form";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
-import { estimateForLayout, formatGBps, NO_FLASH_FIGURES, perfBasisNote } from "@/lib/performance";
+import { BASIS_TONE_CLASS, estimateForLayout, formatGBps, perfBasisLabel, perfBasisNote } from "@/lib/performance";
 import {
   calculate,
   formatBytes,
@@ -266,13 +266,9 @@ export function SharedSizingView({
                 </span>
               }
             >
-              Estimated throughput
+              Estimated throughput{perf ? (perf.media === "flash" ? ", flash" : ", HDD") : ""}
             </CardTitle>
-            {perf === "flash" ? (
-              <div className="rounded-xl border border-dashed border-border px-4 py-5 text-center text-[13px] text-muted-foreground">
-                {NO_FLASH_FIGURES}. Estimates cover HDD nodes only.
-              </div>
-            ) : perf ? (
+            {perf ? (
               <>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Figure label={`Cluster, ${nf(input.nodes)} nodes`} read={formatGBps(perf.read)} write={formatGBps(perf.write)} />
@@ -282,20 +278,16 @@ export function SharedSizingView({
                     write={formatGBps(perf.writePerNode / perf.writeOverhead)}
                     sub={perf.writeOverhead > 1 ? `${formatGBps(perf.writePerNode)} to disk` : undefined}
                   />
-                  <Figure label="Per drive" read={`${nf(perf.readPerDrive, 1)} MB/s`} write={`${nf(perf.writePerDrive, 1)} MB/s`} sub="before policy" />
+                  <Figure
+                    label="Per drive"
+                    read={`${nf(perf.readPerDrive, 1)} MB/s`}
+                    write={`${nf(perf.writePerDrive, 1)} MB/s`}
+                    sub={perf.media === "flash" ? "share of the node; network-bound" : "before policy"}
+                  />
                 </div>
                 <p className="text-xs leading-[17px] text-muted-foreground">
-                  <span
-                    className={cn(
-                      "mr-2 inline-flex rounded-full border px-2.5 py-0.5 font-semibold",
-                      perf.basis === "measured"
-                        ? "border-brand/50 bg-brand/[0.14] text-[oklch(0.38_0.1_124)]"
-                        : perf.basis === "blended"
-                          ? "border-border bg-muted text-foreground"
-                          : "border-amber-500/40 bg-amber-500/[0.1] text-amber-800"
-                    )}
-                  >
-                    {perf.basis === "measured" ? "Tested layout" : perf.basis === "blended" ? "Between tested layouts" : "Outside the tested 12–45 drives"}
+                  <span className={cn("mr-2 inline-flex rounded-full border px-2.5 py-0.5 font-semibold", BASIS_TONE_CLASS[perfBasisLabel(perf).tone])}>
+                    {perfBasisLabel(perf).text}
                   </span>
                   {perfBasisNote(perf)} Estimates, not a guarantee.
                 </p>

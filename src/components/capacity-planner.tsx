@@ -173,7 +173,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
   const perfMode = usePerfMode();
   // Throughput figures exist for HDD nodes only.
   const perfOf = (o: (typeof options)[number]) =>
-    o.model.media === "hdd" ? estimatePerformance(o.input.nodes, o.input.drivesPerNode, o.input, perfMode) : null;
+    estimatePerformance(o.input.nodes, o.input.drivesPerNode, o.input, perfMode, o.model.media);
   const best = useMemo(() => highlights(options), [options]);
   const sorted = useMemo(() => sortOptions(options, sort), [options, sort]);
   useTrackSizing("plan", options.length > 0 ? queryToSearch(q) : null, { target: q.target, unit: q.unit, dc: q.dc, options: options.length });
