@@ -22,6 +22,11 @@ const ALL_TOOLS = [
     desc: "Add nodes to a cluster you already run and see exactly what you gain.",
   },
   {
+    label: "Throughput",
+    href: "/throughput",
+    desc: "Size a cluster for a read and write GB/s target, from estimated figures, with or without a capacity floor.",
+  },
+  {
     label: "Hardware",
     href: "/hardwarespec",
     desc: "Reference specs for HDD and all-flash nodes, ready to send into the sizer.",

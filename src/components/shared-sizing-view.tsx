@@ -7,11 +7,11 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { ResultsPanel } from "@/components/results-panel";
-import { LicenseBadge, ThroughputBadge } from "@/components/sizer-ui";
-import { Figure } from "@/components/throughput-estimator";
+import { LicenseBadge, PerfDisclaimer, ThroughputBadge } from "@/components/sizer-ui";
+import { ProtocolTable } from "@/components/throughput-estimator";
 import { POLICY_DESCRIPTIONS } from "@/components/calculator-form";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
-import { BASIS_TONE_CLASS, estimateForLayout, formatGBps, perfBasisLabel, perfBasisNote } from "@/lib/performance";
+import { BASIS_TONE_CLASS, estimateForLayout, fmtUplift, perfBasisLabel, perfBasisNote, RDMA_UPLIFT } from "@/lib/performance";
 import {
   calculate,
   formatBytes,
@@ -270,26 +270,15 @@ export function SharedSizingView({
             </CardTitle>
             {perf ? (
               <>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <Figure label={`Cluster, ${nf(input.nodes)} nodes`} read={formatGBps(perf.read)} write={formatGBps(perf.write)} />
-                  <Figure
-                    label="Per node"
-                    read={formatGBps(perf.readPerNode)}
-                    write={formatGBps(perf.writePerNode / perf.writeOverhead)}
-                    sub={perf.writeOverhead > 1 ? `${formatGBps(perf.writePerNode)} to disk` : undefined}
-                  />
-                  <Figure
-                    label="Per drive"
-                    read={`${nf(perf.readPerDrive, 1)} MB/s`}
-                    write={`${nf(perf.writePerDrive, 1)} MB/s`}
-                    sub={perf.media === "flash" ? "share of the node; network-bound" : "before policy"}
-                  />
-                </div>
+                <ProtocolTable estimate={perf} nodes={input.nodes} />
+                <PerfDisclaimer />
                 <p className="text-xs leading-[17px] text-muted-foreground">
                   <span className={cn("mr-2 inline-flex rounded-full border px-2.5 py-0.5 font-semibold", BASIS_TONE_CLASS[perfBasisLabel(perf).tone])}>
                     {perfBasisLabel(perf).text}
                   </span>
-                  {perfBasisNote(perf)} Estimates, not a guarantee.
+                  {perfBasisNote(perf)}
+                  {perf.alt?.derived && ` HDD over S3 over RDMA is derived: TCP × ${fmtUplift(RDMA_UPLIFT.read)} read, × ${fmtUplift(RDMA_UPLIFT.write)} write, the uplift measured on flash.`}
+                  {perf.alt && !perf.alt.derived && ` S3 over RDMA from a standalone flash benchmark (EC 6+3, 32 MiB objects).`} Estimates, not a guarantee.
                 </p>
               </>
             ) : null}

@@ -12,6 +12,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/": "Home",
   "/new": "Size",
   "/expansion": "Expand",
+  "/throughput": "Throughput",
   "/hardwarespec": "Hardware guide",
   "/kvcache": "KV cache",
   "/mcp": "MCP",

@@ -1,6 +1,7 @@
 import { type NextRequest } from "next/server";
 import { getFeatureFlags, getPerfMode } from "@/lib/features";
-import { estimateForLayout, estimatePerformance, expansionThroughputNote, formatGBps, perfBasisNote, type PerfMode, type ThroughputResult } from "@/lib/performance";
+import { throughputOptions, tpHighlights, tpQueryToSearch, TP_PICK_LABELS, DEFAULT_TP_QUERY, HEADROOM_CHOICES, LIMIT_LABELS, type ThroughputOption, type ThroughputQuery } from "@/lib/throughput-planner";
+import { estimateForLayout, estimatePerformance, PERF_DISCLAIMER, RDMA_UPLIFT, TRANSPORT_LABELS, expansionThroughputNote, formatGBps, perfBasisNote, type PerfMode, type ThroughputResult } from "@/lib/performance";
 import { expansionPerformance } from "@/lib/expansion";
 import { getBaseUrl } from "@/lib/base-url";
 import {
@@ -78,7 +79,9 @@ const TOOLS = [
       "Calculate net usable storage capacity for a Cloudian HyperStore cluster. " +
       "Returns raw capacity, post-policy capacity, and net writable capacity (after the 90% stop-write threshold). " +
       "`to_license` is the net writable capacity in TiB, the unit HyperStore licenses are sold in; always quote it alongside the result. " +
-      "`estimated_throughput` is an estimated read and write GB/s from Cloudian test figures for HDD and all-flash nodes (flash is assumed from flash-only drive sizes); present it as an estimate. " +
+      "`estimated_throughput` is an estimated read and write GB/s from Cloudian test figures for HDD and all-flash nodes (flash is assumed from flash-only drive sizes). " +
+      "IMPORTANT: every throughput figure is an estimate from benchmark results, not a guarantee; always say so when you present it, and do not promise or commit to it. " +
+      
       "Multi-DC policies require the same number of nodes in every data center: if `nodes` doesn't divide evenly " +
       "by the policy's DC count the result is `valid: false` with no capacity, and `suggestions` lists the nearest " +
       "valid node counts with their capacity. Never report capacity for an invalid configuration.",
@@ -157,6 +160,7 @@ const TOOLS = [
     name: "calculate_expansion",
     description:
       "Expansion calculator: capacity gained by adding nodes to an existing Cloudian HyperStore cluster. " +
+      "Any `estimated_throughput` in the answer is an estimate, not a guarantee; say so when you present it. " +
       "Describe the current cluster (or load it from a saved sizing with `currentCode`), the nodes to add, and optionally " +
       "a wider EC scheme to move to after expanding (newEcK/newEcM). Returns net usable before and after, the gain, where " +
       "the writable capacity comes from (existing nodes, new nodes, scheme change), planning notes, a suggested wider " +
@@ -198,6 +202,7 @@ const TOOLS = [
     name: "size_to_target",
     description:
       "Capacity planner: find the Cloudian HyperStore clusters that reach a usable-capacity target. Tries every appliance " +
+      "Any `estimated_throughput` in the answer is an estimate, not a guarantee; say so when you present it. " +
       "layout (HDD 1U with 12 drives, 2U with 24, 4U with 30 or 45 drives per node; Flash 1U/2U), drive size and protection scheme for the number of data centers, and returns " +
       "the best options: fewest nodes, least raw capacity, and most resilient (within 1.5× the least raw). Usable means " +
       "net writable capacity at the 90% stop-write threshold. Every option splits evenly across DCs, keeps one spare node " +
@@ -224,13 +229,47 @@ const TOOLS = [
     },
   },
   {
+    name: "size_for_throughput",
+    description:
+      "IMPORTANT: every throughput figure is an estimate from benchmark results, not a guarantee; always say so when you present it, and do not promise or commit to it. " +
+      "Throughput planner: find the Cloudian HyperStore clusters estimated to meet a required S3 read and/or write throughput in GB/s, " +
+      "optionally with a minimum usable capacity. Tries every appliance layout (HDD 1U/2U/4U, Flash 1U/2U), drive size and protection " +
+      "scheme, and returns the best options (fewest nodes, best HDD and best flash when both compete, most resilient) plus what set each node count " +
+      "(reads, writes, capacity or the policy minimum). Throughput comes from the same estimates as estimate_throughput: HDD from " +
+      "tested 1U 12-drive and 4U 45-drive nodes, flash from tested all-flash nodes (7.2 GB/s read, 1.9 GB/s write per node, " +
+      "network-bound, assuming about 60 Gbit/s per node) over S3 over TCP. With transport: rdma, flash uses S3 over RDMA figures " +
+      "(17.4 GB/s read, 9.7 GB/s write per node, measured on EC 6+3); HDD over RDMA is derived from that uplift " +
+      "(about 2.4x read and 2.6x write over TCP). Each option also lists throughput over the other protocol. " +
+      "Every option splits evenly across DCs, keeps one spare node per DC and " +
+      "survives at least two node failures. Present throughput as an estimate. Use this when the user knows the performance they need.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        readGBps: { type: "number", description: "Client read throughput needed, GB/s (0 or omit for no read requirement)" },
+        writeGBps: { type: "number", description: "Client write throughput needed, GB/s (0 or omit for no write requirement)" },
+        minCapacity: { type: "number", description: "Optional minimum usable capacity, in capacityUnit" },
+        capacityUnit: { type: "string", enum: TARGET_UNITS, default: "PB" },
+        headroomPct: { type: "number", enum: [0, 20, 30, 50], default: 0, description: "Extra throughput on top of the requirement" },
+        dcCount: { type: "number", enum: [1, 2, 3, 4], default: 1, description: "Number of data centers" },
+        media: { type: "string", enum: ["any", "hdd", "flash"], default: "any", description: "Drive media; any compares HDD and flash" },
+        protection: { type: "string", enum: ["any", "replication", "erasure_coding"], default: "any" },
+        transport: { type: "string", enum: ["tcp", "rdma"], default: "tcp", description: "Protocol to size for: S3 over TCP or S3 over RDMA" },
+        limit: { type: "number", default: 5, description: "How many options to list in `more_options`, sorted by fewest nodes" },
+      },
+    },
+  },
+  {
     name: "estimate_throughput",
     description:
+      "IMPORTANT: every throughput figure is an estimate from benchmark results, not a guarantee; always say so when you present it, and do not promise or commit to it. " +
       "Estimate S3 read and write throughput for HyperStore HDD or all-flash nodes with any number of drives per node (1-200), " +
       "without a capacity sizing. Based on Cloudian test figures: a 1U node with 12 HDDs (70 MB/s read, 35 MB/s write per drive) " +
       "and a 4U node with 45 HDDs (2.0 GB/s read, 1.35 GB/s write per node); other drive counts are interpolated linearly per node between them, or use the nearest per-drive rate outside 12-45. " +
       "Flash (media: flash) comes from Cloudian tests: 3 all-flash nodes on RF3 reached 21.6 GB/s read and 5.7 GB/s write with 1 MiB objects " +
       "(7.2 / 1.9 GB/s per node); they were network-bound, so flash is rated per node whatever the drive count. " +
+      "All of those figures are S3 over TCP. With transport: rdma, flash uses S3 over RDMA figures from a standalone benchmark on 9 all-flash " +
+      "1U nodes with 10 drives each (EC 6+3, 32 MiB objects): 17.4 GB/s read and 9.7 GB/s write per node, client-side. That is about 2.4x read and 2.6x write over TCP (writes compared at the same protection overhead); HDD over RDMA " +
+      "is the HDD TCP figure times that uplift (derived, not tested). The answer always includes the other protocol too. " +
       "Whether writes are scaled by the protection policy is a server setting; the answer says which. " +
       "Present the result as an estimate.",
     inputSchema: {
@@ -238,6 +277,7 @@ const TOOLS = [
       properties: {
         drivesPerNode: { type: "number", description: "Drives per node, 1-200." },
         media: { type: "string", enum: ["hdd", "flash"], description: "Drive media (default hdd)." },
+        transport: { type: "string", enum: ["tcp", "rdma"], description: "S3 over TCP (default) or S3 over RDMA; the other protocol is returned as well." },
         nodes: { type: "number", description: "Number of nodes (default 1)." },
         policyType: {
           type: "string",
@@ -258,6 +298,7 @@ const TOOLS = [
     description:
       "Retrieve a previously saved Quick Sizer configuration by its 6-digit share or edit code. " +
       "Returns the hardware inputs, policy, topology, calculated capacity, warnings, notes, and a direct link. " +
+      "Any `estimated_throughput` in the answer is an estimate, not a guarantee; say so when you present it. " +
       "Older sizings with an uneven node split across DCs come back with `valid: false` and suggested node counts.",
     inputSchema: {
       type: "object",
@@ -287,14 +328,26 @@ function unevenSplit(nodes: number, dcCount: Dc) {
 }
 
 /** Estimated throughput block for MCP answers. */
-function throughputJson(e: ThroughputResult) {
-  if (!e) return undefined;
+function oneProtocolJson(e: NonNullable<ThroughputResult>) {
   return {
-    media: e.mixed ? undefined : e.media === "flash" ? "flash" : "HDD",
     read: formatGBps(e.read),
     write: formatGBps(e.write),
     ...(e.mixed ? {} : { per_node: `${formatGBps(e.readPerNode)} read, ${formatGBps(e.writePerNode)} write` }),
-    basis: perfBasisNote(e),
+    figures: e.derived ? "derived from the RDMA uplift measured on flash" : "tested",
+  };
+}
+
+/** Throughput over S3 over TCP and S3 over RDMA. */
+function throughputJson(e: ThroughputResult) {
+  if (!e) return undefined;
+  const tcp = e.transport === "tcp" ? e : e.alt;
+  const rdma = e.transport === "rdma" ? e : e.alt;
+  return {
+    media: e.mixed ? undefined : e.media === "flash" ? "flash" : "HDD",
+    s3_over_tcp: tcp ? oneProtocolJson(tcp) : undefined,
+    s3_over_rdma: rdma ? oneProtocolJson(rdma) : undefined,
+    basis: perfBasisNote(tcp ?? e),
+    disclaimer: PERF_DISCLAIMER,
   };
 }
 
@@ -638,6 +691,86 @@ function toolSizeToTarget(args: Record<string, unknown>, origin: string, mode: P
   });
 }
 
+function toolSizeForThroughput(args: Record<string, unknown>, origin: string, mode: PerfMode) {
+  const n = (v: unknown) => {
+    const x = Number(v ?? 0);
+    return Number.isFinite(x) && x > 0 ? x : 0;
+  };
+  const read = n(args.readGBps);
+  const write = n(args.writeGBps);
+  if (!read && !write) return errContent("Give readGBps, writeGBps or both, as positive numbers.");
+  const dc = Number(args.dcCount ?? 1) as Dc;
+  if (![1, 2, 3, 4].includes(dc)) return errContent("dcCount must be 1, 2, 3 or 4.");
+  const family = args.protection === "replication" ? "rf" : args.protection === "erasure_coding" ? "ec" : "any";
+  if (family === "rf" && !familiesFor(dc).includes("rf")) {
+    return errContent(`${dc} data centers support erasure coding only; replication isn't available.`);
+  }
+  const hr = n(args.headroomPct) / 100;
+  const q: ThroughputQuery = {
+    ...DEFAULT_TP_QUERY,
+    read,
+    write,
+    capacity: n(args.minCapacity),
+    capUnit: (TARGET_UNITS.includes(args.capacityUnit as TargetUnit) ? args.capacityUnit : "PB") as TargetUnit,
+    headroom: (HEADROOM_CHOICES as readonly number[]).includes(hr) ? hr : 0,
+    dc,
+    media: args.media === "hdd" || args.media === "flash" ? args.media : "any",
+    family,
+    transport: args.transport === "rdma" ? "rdma" : "tcp",
+  };
+  const options = throughputOptions(q, mode);
+  const plannerUrl = `${origin}/throughput?${tpQueryToSearch(q)}`;
+  const need = [read ? `${read} GB/s read` : null, write ? `${write} GB/s write` : null].filter(Boolean).join(" and ");
+  if (options.length === 0) {
+    return textContent({
+      found: false,
+      error: `No configuration is estimated to meet ${need} within ${MAX_NODES} nodes with these filters. Try fewer filters, or flash.`,
+      planner_url: plannerUrl,
+    });
+  }
+  const u = displayUnitFor(q.capUnit);
+  const describe = (o: ThroughputOption) => ({
+    hardware: `${o.model.label}, ${o.input.drivesPerNode} × ${o.driveSize} TB per node`,
+    media: o.model.media === "flash" ? "flash" : "HDD",
+    transport: TRANSPORT_LABELS[o.perf.transport],
+    nodes: o.input.nodes,
+    nodes_per_dc: o.result.nodesPerDc,
+    policy: POLICY_LABELS[o.input.policyType],
+    scheme: o.scheme,
+    estimated_throughput: { read: formatGBps(o.perf.read), write: formatGBps(o.perf.write), protocol: TRANSPORT_LABELS[o.perf.transport] },
+    ...(o.perf.alt
+      ? {
+          [o.perf.alt.transport === "rdma" ? "over_s3_rdma" : "over_s3_tcp"]: {
+            read: formatGBps(o.perf.alt.read),
+            write: formatGBps(o.perf.alt.write),
+            ...(o.perf.alt.derived ? { figures: "derived" } : {}),
+          },
+        }
+      : {}),
+    node_count_set_by: LIMIT_LABELS[o.limit].toLowerCase(),
+    net_usable: formatBytes(o.result.netUsableBytes, u),
+    to_license: formatLicenseTiB(o.result.netUsableBytes),
+    survives: toleranceText(o),
+    url: `${origin}${sizerHref(o)}`,
+  });
+  const limit = Math.min(Math.max(Math.floor(Number(args.limit ?? 5)) || 5, 1), 25);
+  return textContent({
+    found: true,
+    requirement: need + (q.headroom ? ` plus ${q.headroom * 100}% headroom` : "") + (q.capacity ? `, at least ${q.capacity} ${q.capUnit} usable` : ""),
+    scaling: mode === "policy" ? "writes scaled by each option's protection policy" : "throughput figures as measured, whatever the protection policy",
+    dc_count: dc,
+    options_considered: options.length,
+    best: tpHighlights(options, q.media).map((h) => ({ best_for: h.keys.map((k) => TP_PICK_LABELS[k]), ...describe(h.option) })),
+    more_options: sortOptions(options, "nodes").slice(0, limit).map(describe),
+    disclaimer: PERF_DISCLAIMER,
+    note:
+      `Throughput is an estimate, not a guarantee, sized for ${TRANSPORT_LABELS[q.transport]}; each option also lists the other protocol. ` +
+      `HDD over RDMA is derived from the flash uplift (x${RDMA_UPLIFT.read.toFixed(2)} read, x${RDMA_UPLIFT.write.toFixed(2)} write). ` +
+      "Flash over TCP assumes about 60 Gbit/s of network per node; flash over RDMA needs about 140 Gbit/s of RDMA networking per node.",
+    planner_url: plannerUrl,
+  });
+}
+
 function toolEstimateThroughput(args: Record<string, unknown>, mode: PerfMode) {
   const drives = Math.floor(Number(args.drivesPerNode));
   const nodes = args.nodes != null ? Math.floor(Number(args.nodes)) : 1;
@@ -650,16 +783,28 @@ function toolEstimateThroughput(args: Record<string, unknown>, mode: PerfMode) {
     ? { policyType, rfCopies: num(args.rfCopies), rfCopiesDc1: num(args.rfCopiesDc1), rfCopiesDc2: num(args.rfCopiesDc2), ecK: num(args.ecK), ecM: num(args.ecM) }
     : null;
   const media = args.media === "flash" ? "flash" : "hdd";
-  const e = estimatePerformance(nodes, drives, policy, mode, media)!;
+  const transport = args.transport === "rdma" ? "rdma" : "tcp";
+  const e = estimatePerformance(nodes, drives, policy, mode, media, transport)!;
   return textContent({
     media: media === "flash" ? "flash" : "HDD",
+    transport: TRANSPORT_LABELS[e.transport] + (e.derived ? " (derived for HDD from the flash uplift)" : ""),
     nodes,
     drives_per_node: drives,
     scaling: mode === "policy" ? (policy ? `writes divided by the policy's x${+e.writeOverhead.toFixed(2)} write overhead` : "writes before any policy overhead (no policy given)") : "figures as measured; the protection policy does not change them",
     cluster: { read: formatGBps(e.read), write: formatGBps(e.write) },
     per_node: { read: formatGBps(e.readPerNode), write: formatGBps(e.writePerNode / e.writeOverhead) },
     per_drive: { read: `${e.readPerDrive.toFixed(1)} MB/s`, write: `${e.writePerDrive.toFixed(1)} MB/s` },
-    basis: media === "flash" ? "tested all-flash nodes (RF3, 1 MiB objects); network-bound, drive count doesn't change it" : e.basis === "measured" ? "tested layout" : e.basis === "blended" ? "between the tested 12- and 45-drive layouts" : "outside the tested 12-45 drives; indicative only",
+    basis: media === "flash" ? (e.transport === "rdma" ? "tested all-flash nodes over S3 over RDMA (EC 6+3, 32 MiB objects)" : "tested all-flash nodes over S3 over TCP (RF3, 1 MiB objects); network-bound, drive count doesn't change it") : e.basis === "measured" ? "tested layout" : e.basis === "blended" ? "between the tested 12- and 45-drive layouts" : "outside the tested 12-45 drives; indicative only",
+    other_protocol: e.alt
+      ? {
+          protocol: TRANSPORT_LABELS[e.alt.transport],
+          cluster: { read: formatGBps(e.alt.read), write: formatGBps(e.alt.write) },
+          per_node: { read: formatGBps(e.alt.readPerNode), write: formatGBps(e.alt.writePerNode / e.alt.writeOverhead) },
+          figures: e.alt.derived ? "derived from the RDMA uplift measured on flash" : "tested",
+        }
+      : undefined,
+    disclaimer: PERF_DISCLAIMER,
+    rdma_vs_tcp: `S3 over RDMA measured x${RDMA_UPLIFT.read.toFixed(2)} read and x${RDMA_UPLIFT.write.toFixed(2)} write over S3 over TCP on flash`,
     note: perfBasisNote(e),
   });
 }
@@ -721,7 +866,7 @@ export async function POST(request: NextRequest) {
   const flags = await getFeatureFlags();
   if (!flags.mcp) return new Response("Not found", { status: 404, headers: CORS });
   // Tools whose calculator is switched off are neither listed nor callable.
-  const hidden = new Set<string>(flags.expansion ? [] : ["calculate_expansion"]);
+  const hidden = new Set<string>([...(flags.expansion ? [] : ["calculate_expansion"]), ...(flags.throughput ? [] : ["size_for_throughput"])]);
 
   const authChallenge = requiresAuth(request);
   if (authChallenge) return authChallenge;
@@ -788,6 +933,8 @@ export async function POST(request: NextRequest) {
         result = await toolCalculateExpansion(args, getBaseUrl(request), perfMode);
       } else if (name === "size_to_target") {
         result = toolSizeToTarget(args, getBaseUrl(request), perfMode);
+      } else if (name === "size_for_throughput") {
+        result = toolSizeForThroughput(args, getBaseUrl(request), perfMode);
       } else if (name === "estimate_throughput") {
         result = toolEstimateThroughput(args, perfMode);
       } else if (name === "get_saved_sizing") {

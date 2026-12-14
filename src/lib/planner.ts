@@ -62,7 +62,7 @@ export function displayUnitFor(unit: TargetUnit): DriveSizeUnit {
   return unit === "TB" || unit === "PB" ? "TB" : "TiB";
 }
 
-interface Protection {
+export interface Protection {
   input: Pick<CalculatorInput, "policyType" | "rfCopies" | "rfCopiesDc1" | "rfCopiesDc2" | "ecK" | "ecM">;
   /** Nodes one stripe or copy set occupies in each DC. */
   perDc: number;
@@ -72,7 +72,7 @@ interface Protection {
   siteLoss: boolean;
 }
 
-function protections(dc: DcCount, family: PolicyFamily): Protection[] {
+export function protections(dc: DcCount, family: PolicyFamily): Protection[] {
   const out: Protection[] = [];
   for (const policyType of DC_POLICIES[dc]) {
     const ec = isEcPolicy(policyType);
@@ -124,7 +124,7 @@ export interface PlanOption {
   overshoot: number;
 }
 
-const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+export const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
 /** Drive sizes on offer for the chosen media and chassis. */
 export function driveSizeChoices(media: DriveMedia, formFactor: FormFactor | "any"): number[] {
@@ -215,25 +215,25 @@ const COMPARE: Record<SortKey, (a: PlanOption, b: PlanOption) => number> = {
     a.result.rawBytes - b.result.rawBytes,
 };
 
-export function sortOptions(options: PlanOption[], key: SortKey): PlanOption[] {
+export function sortOptions<T extends PlanOption>(options: T[], key: SortKey): T[] {
   return [...options].sort(COMPARE[key]);
 }
 
-export interface Highlight {
-  option: PlanOption;
+export interface Highlight<T extends PlanOption = PlanOption> {
+  option: T;
   keys: SortKey[];
 }
 
 /** The best option for each sort key, merged when one option wins more than one. */
-export function highlights(options: PlanOption[]): Highlight[] {
+export function highlights<T extends PlanOption>(options: T[]): Highlight<T>[] {
   if (options.length === 0) return [];
   const minRaw = Math.min(...options.map((o) => o.result.rawBytes));
-  const pools: Record<SortKey, PlanOption[]> = {
+  const pools: Record<SortKey, T[]> = {
     nodes: options,
     raw: options,
     resilient: options.filter((o) => o.result.rawBytes <= minRaw * RESILIENT_RAW_BUDGET),
   };
-  const out: Highlight[] = [];
+  const out: Highlight<T>[] = [];
   for (const key of ["nodes", "raw", "resilient"] as SortKey[]) {
     let best = sortOptions(pools[key], key)[0];
     if (!best) continue;

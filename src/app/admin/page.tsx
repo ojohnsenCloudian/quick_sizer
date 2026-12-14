@@ -1,7 +1,7 @@
 import { requireAdmin } from "@/lib/admin-auth";
 import { logoutAction, setFeatureAction, setPerfModeAction } from "@/app/admin/actions";
 import { getFeatureFlags, getPerfMode } from "@/lib/features";
-import { FLASH_REFERENCE, PERF_REFERENCES, type PerfMode } from "@/lib/performance";
+import { FLASH_RDMA_REFERENCE, FLASH_REFERENCE, fmtUplift, PERF_REFERENCES, RDMA_UPLIFT, type PerfMode } from "@/lib/performance";
 import { FEATURES } from "@/lib/feature-list";
 import { prisma } from "@/lib/db";
 import { POLICY_LABELS, type PolicyType } from "@/lib/calculator";
@@ -190,7 +190,7 @@ export default async function AdminPage() {
             })}
           </div>
           <div className="rounded-lg bg-muted/60 px-4 py-3 text-xs leading-5 text-muted-foreground">
-            <span className="font-semibold text-foreground">Reference figures (HDD, per node):</span>{" "}
+            <span className="font-semibold text-foreground">Reference figures (S3 over TCP, HDD per node):</span>{" "}
             {PERF_REFERENCES.map((r, i) => (
               <span key={r.drives}>
                 {i > 0 && "; "}
@@ -198,7 +198,7 @@ export default async function AdminPage() {
                 ({r.readMBps.toFixed(0)} / {r.writeMBps.toFixed(0)} MB/s per drive)
               </span>
             ))}
-            . Any drive count works: between 12 and 45 drives the per-node rate is interpolated linearly; outside that range the nearest tested per-drive rate is used. <span className="font-semibold text-foreground">Flash, per node:</span> {FLASH_REFERENCE.readPerNode} GB/s read, {FLASH_REFERENCE.writePerNode} GB/s write, from tests ({FLASH_REFERENCE.label}: {FLASH_REFERENCE.readGBps} / {FLASH_REFERENCE.writeGBps} GB/s); network-bound, so the drive count doesn&apos;t change it. Defined in src/lib/performance.ts.
+            . Any drive count works: between 12 and 45 drives the per-node rate is interpolated linearly; outside that range the nearest tested per-drive rate is used. <span className="font-semibold text-foreground">Flash, per node:</span> {FLASH_REFERENCE.readPerNode} GB/s read, {FLASH_REFERENCE.writePerNode} GB/s write, from tests ({FLASH_REFERENCE.label}: {FLASH_REFERENCE.readGBps} / {FLASH_REFERENCE.writeGBps} GB/s); network-bound, so the drive count doesn&apos;t change it. <span className="font-semibold text-foreground">Flash over S3 over RDMA, per node:</span> {FLASH_RDMA_REFERENCE.readPerNode} GB/s read, {FLASH_RDMA_REFERENCE.writePerNode} GB/s write ({FLASH_RDMA_REFERENCE.label}). All other figures are S3 over TCP. HDD over RDMA is derived: the HDD TCP figures × {fmtUplift(RDMA_UPLIFT.read)} read and × {fmtUplift(RDMA_UPLIFT.write)} write, the uplift RDMA showed over TCP on flash. Every throughput figure in the app and in MCP answers is labelled an estimate, not guaranteed. Defined in src/lib/performance.ts.
           </div>
         </CardContent>
       </Card>

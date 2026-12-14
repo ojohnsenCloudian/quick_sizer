@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CircleCheckIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { PerfDisclaimer } from "@/components/sizer-ui";
 import { KvOpsMix } from "@/components/charts/KvOpsMix";
 import { KvOpsSweep } from "@/components/charts/KvOpsSweep";
 import { KvThroughputSweep } from "@/components/charts/KvThroughputSweep";
@@ -758,6 +759,7 @@ export function KvCacheExplorer({ initial, initialSweep, initialView }: { initia
   return (
     <div className="flex flex-col gap-6">
       {hero}
+      <PerfDisclaimer className="-mt-2" />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_290px]">
         <div className="flex min-w-0 flex-col gap-4">

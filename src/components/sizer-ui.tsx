@@ -3,7 +3,7 @@
 import { CheckIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatLicenseTiB } from "@/lib/calculator";
-import { formatGBps, perfBasisNote, type ThroughputResult } from "@/lib/performance";
+import { formatGBps, perfBasisNote, PERF_DISCLAIMER, PERF_ESTIMATE_LABEL, type ThroughputResult } from "@/lib/performance";
 
 export function InfoButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -15,6 +15,25 @@ export function InfoButton({ label, onClick }: { label: string; onClick: () => v
     >
       <InfoIcon className="size-[11px]" strokeWidth={2.5} />
     </button>
+  );
+}
+
+/** The throughput disclaimer, for under any table, chart or block of throughput figures. */
+export function PerfDisclaimer({ className, tone = "light" }: { className?: string; tone?: "light" | "dark" }) {
+  return (
+    <p
+      role="note"
+      className={cn(
+        "flex gap-2 rounded-lg border px-3 py-2 text-xs leading-[17px]",
+        tone === "dark" ? "border-white/15 bg-white/[0.06] text-white/75" : "border-[oklch(0.85_0.08_85)] bg-[oklch(0.97_0.03_85)] text-[oklch(0.35_0.06_70)]",
+        className
+      )}
+    >
+      <TriangleAlertIcon className="mt-px size-3.5 shrink-0" aria-hidden />
+      <span>
+        <strong className="font-semibold">Estimates, not guaranteed.</strong> {PERF_DISCLAIMER.replace(/^All throughput figures are estimates derived from benchmark results and are not guaranteed\. /, "Derived from benchmark results. ")}
+      </span>
+    </p>
   );
 }
 
@@ -117,6 +136,7 @@ export function NumberField({
   size = "md",
   className,
   id,
+  "aria-label": ariaLabel,
 }: {
   value: number | undefined;
   onChange: (n: number) => void;
@@ -127,10 +147,12 @@ export function NumberField({
   size?: "md" | "lg" | "xl";
   className?: string;
   id?: string;
+  "aria-label"?: string;
 }) {
   return (
     <input
       id={id}
+      aria-label={ariaLabel}
       type="number"
       min={min}
       step={step}
@@ -192,31 +214,41 @@ export function ThroughputBadge({
   estimate: ThroughputResult;
   tone?: "light" | "dark";
   label?: string;
-  /** Optional trailing text, e.g. "+2.0 GB/s read" for an expansion. */
+  /** Optional trailing text on the TCP row, e.g. "+2.0 GB/s read" for an expansion. */
   extra?: string;
   className?: string;
 }) {
   if (!estimate) return null;
+  // S3 over TCP first, then S3 over RDMA, whichever the estimate was made for.
+  const rows = [estimate, estimate.alt].filter((e): e is NonNullable<typeof e> => !!e).sort((a, b) => (a.transport === "tcp" ? -1 : b.transport === "tcp" ? 1 : 0));
+  const dim = tone === "dark" ? "text-white/60" : "text-muted-foreground";
   return (
     <span
-      title={perfBasisNote(estimate)}
+      title={[...rows.map(perfBasisNote), PERF_DISCLAIMER].join("\n\n")}
       className={cn(
-        "inline-flex h-7 w-fit max-w-full cursor-help items-center gap-2 whitespace-nowrap rounded-lg border px-2.5 text-[13px] tabular-nums",
+        "inline-grid w-fit max-w-full cursor-help grid-cols-[auto_auto_auto_auto] items-center gap-x-2 gap-y-0.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[13px] leading-[18px] tabular-nums",
         tone === "dark" ? "border-white/15 bg-white/[0.08] text-white" : "border-border bg-muted/60 text-foreground",
         className
       )}
     >
-      <span className={cn("text-[11px] font-semibold uppercase tracking-[0.05em]", tone === "dark" ? "text-white/60" : "text-muted-foreground")}>
+      <span className={cn("text-[11px] font-semibold uppercase tracking-[0.05em]", dim)} style={{ gridRow: `span ${rows.length}` }}>
         {label}
       </span>
-      <span>
-        <span className={tone === "dark" ? "text-white/60" : "text-muted-foreground"}>R</span>{" "}
-        <span className="font-semibold">{formatGBps(estimate.read)}</span>
-        <span className={tone === "dark" ? "text-white/40" : "text-muted-foreground/60"}> · </span>
-        <span className={tone === "dark" ? "text-white/60" : "text-muted-foreground"}>W</span>{" "}
-        <span className="font-semibold">{formatGBps(estimate.write)}</span>
-      </span>
-      {extra && <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-[oklch(0.38_0.1_124)]")}>{extra}</span>}
+      {rows.map((e, i) => (
+        <span key={e.transport} className="contents">
+          <span className={cn("text-[11px] font-semibold", dim)}>
+            {e.transport === "rdma" ? "RDMA" : "TCP"}
+            {e.derived && "*"}
+          </span>
+          <span>
+            <span className={dim}>R</span> <span className="font-semibold">{formatGBps(e.read)}</span>
+            <span className={tone === "dark" ? "text-white/40" : "text-muted-foreground/60"}> · </span>
+            <span className={dim}>W</span> <span className="font-semibold">{formatGBps(e.write)}</span>
+          </span>
+          <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-[oklch(0.38_0.1_124)]")}>{i === 0 ? extra : null}</span>
+        </span>
+      ))}
+      <span className={cn("col-span-4 text-[10.5px] font-medium italic", tone === "dark" ? "text-white/55" : "text-muted-foreground")}>{PERF_ESTIMATE_LABEL}</span>
     </span>
   );
 }

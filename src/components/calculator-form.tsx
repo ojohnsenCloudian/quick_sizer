@@ -868,7 +868,13 @@ export function CalculatorForm({
                 {perf && (
                   <>
                     {" "}
-                    · <strong className="text-foreground tabular-nums">{formatGBps(perf.read)}</strong> read
+                    · est. <strong className="text-foreground tabular-nums">{formatGBps(perf.read)}</strong> read over TCP
+                    {perf.alt && (
+                      <>
+                        , <strong className="text-foreground tabular-nums">{formatGBps(perf.alt.read)}</strong> over RDMA
+                      </>
+                    )}{" "}
+                    <span className="italic">(not guaranteed)</span>
                   </>
                 )}
               </span>

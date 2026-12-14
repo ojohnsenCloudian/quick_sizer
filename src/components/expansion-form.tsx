@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { loadConfigByCode } from "@/app/actions";
 import { LicenseBadge, NumberField, ThroughputBadge, WarningBox } from "@/components/sizer-ui";
-import { formatGBps, perfBasisNote } from "@/lib/performance";
+import { formatGBps, perfBasisNote, PERF_ESTIMATE_LABEL } from "@/lib/performance";
 import { trackEvent, useTrackSizing } from "@/lib/track";
 import { ExpansionCompareChart } from "@/components/charts/ExpansionCompareChart";
 import { ExpansionSourceDonut } from "@/components/charts/ExpansionSourceDonut";
@@ -922,28 +922,43 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
                 </div>
 
                 {perf.before && perf.after && (
-                  <div title={perfBasisNote(perf.after)} className="grid grid-cols-3 gap-x-2 gap-y-1.5 rounded-xl border border-border bg-muted/50 px-3.5 py-3 text-xs">
-                    <div className="col-span-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">Est. throughput</div>
+                  <div title={[perf.after, perf.after.alt].filter((e) => !!e).map((e) => perfBasisNote(e!)).join("\n\n")} className="flex flex-col gap-2.5 rounded-xl border border-border bg-muted/50 px-3.5 py-3 text-xs">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">Est. throughput</div>
                     {(
                       [
-                        ["Today", perf.before],
-                        ["After", perf.after],
+                        ["S3 over TCP", perf.before, perf.after],
+                        ["S3 over RDMA", perf.before.alt, perf.after.alt],
                       ] as const
-                    ).map(([label, e]) => (
-                      <div key={label} className="min-w-0">
-                        <div className="text-muted-foreground">{label}</div>
-                        <div className="mt-0.5 truncate text-[13px] font-semibold tabular-nums">R {formatGBps(e.read)}</div>
-                        <div className="truncate text-[13px] font-semibold tabular-nums">W {formatGBps(e.write)}</div>
-                      </div>
-                    ))}
-                    <div className="min-w-0">
-                      <div className="text-muted-foreground">Gain</div>
-                      <div className="mt-0.5 truncate text-[13px] font-bold tabular-nums">R +{formatGBps(Math.max(0, perf.after.read - perf.before.read))}</div>
-                      <div className="truncate text-[13px] font-bold tabular-nums">
-                        W {perf.after.write >= perf.before.write ? "+" : "−"}
-                        {formatGBps(Math.abs(perf.after.write - perf.before.write))}
-                      </div>
-                    </div>
+                    ).map(([proto, b, a]) =>
+                      b && a ? (
+                        <div key={proto} className="grid grid-cols-[52px_repeat(3,minmax(0,1fr))] items-baseline gap-x-2 gap-y-0.5">
+                          <div className="row-span-2 text-[11px] font-semibold text-muted-foreground">
+                            {proto.replace("S3 over ", "")}
+                            {a.derived && "*"}
+                          </div>
+                          <div className="text-muted-foreground">Today</div>
+                          <div className="text-muted-foreground">After</div>
+                          <div className="text-muted-foreground">Gain</div>
+                          <div className="min-w-0 tabular-nums">
+                            <div className="truncate text-[13px] font-semibold">R {formatGBps(b.read)}</div>
+                            <div className="truncate text-[13px] font-semibold">W {formatGBps(b.write)}</div>
+                          </div>
+                          <div className="min-w-0 tabular-nums">
+                            <div className="truncate text-[13px] font-semibold">R {formatGBps(a.read)}</div>
+                            <div className="truncate text-[13px] font-semibold">W {formatGBps(a.write)}</div>
+                          </div>
+                          <div className="min-w-0 tabular-nums">
+                            <div className="truncate text-[13px] font-bold">R +{formatGBps(Math.max(0, a.read - b.read))}</div>
+                            <div className="truncate text-[13px] font-bold">
+                              W {a.write >= b.write ? "+" : "−"}
+                              {formatGBps(Math.abs(a.write - b.write))}
+                            </div>
+                          </div>
+                        </div>
+                      ) : null
+                    )}
+                    {perf.after.alt?.derived && <div className="text-[11px] text-muted-foreground">* HDD over RDMA is derived from the flash tests.</div>}
+                    <div className="text-[11px] font-medium italic text-muted-foreground">{PERF_ESTIMATE_LABEL}. Actual throughput depends on workload, network and configuration.</div>
                   </div>
                 )}
 

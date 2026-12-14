@@ -27,6 +27,12 @@ const VERBS = [
     cta: "Plan an expansion",
   },
   {
+    label: "Throughput",
+    href: "/throughput",
+    desc: "for a performance target: enter the read and write GB/s you need and see which clusters are estimated to meet it, HDD or flash.",
+    cta: "Size for throughput",
+  },
+  {
     label: "Hardware",
     href: "/hardwarespec",
     desc: "for the next build: compare node specs. Reference specs for HDD and all-flash nodes, with a one-click handoff into the sizer.",

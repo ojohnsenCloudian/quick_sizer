@@ -7,7 +7,7 @@ import { ArrowRightIcon, ShieldCheckIcon, SparkleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { useTrackSizing } from "@/lib/track";
-import { LicenseBadge, NumberField, ThroughputBadge, WarningBox } from "@/components/sizer-ui";
+import { LicenseBadge, NumberField, PerfDisclaimer, ThroughputBadge, WarningBox } from "@/components/sizer-ui";
 import { usePerfMode } from "@/components/feature-flags";
 import { estimatePerformance, formatGBps, perfBasisNote } from "@/lib/performance";
 import { formatBytes, formatLicenseTiB, type DcCount } from "@/lib/calculator";
@@ -515,12 +515,16 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                             </div>
                             {(() => {
                               const e = perfOf(o);
-                              return e ? (
-                                <div title={perfBasisNote(e)} className="cursor-help whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
-                                  R <span className="font-semibold text-foreground">{formatGBps(e.read)}</span> · W{" "}
-                                  <span className="font-semibold text-foreground">{formatGBps(e.write)}</span>
-                                </div>
-                              ) : null;
+                              return e
+                                ? [e, e.alt].map((x) =>
+                                    x ? (
+                                      <div key={x.transport} title={perfBasisNote(x)} className="cursor-help whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
+                                        {x.transport === "rdma" ? "RDMA" : "TCP"} R <span className="font-semibold text-foreground">{formatGBps(x.read)}</span> · W{" "}
+                                        <span className="font-semibold text-foreground">{formatGBps(x.write)}</span>
+                                      </div>
+                                    ) : null
+                                  )
+                                : null;
                             })()}
                           </div>
                           <div className="text-xs leading-4 text-muted-foreground">
@@ -548,6 +552,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                     {showAll ? "Show fewer" : `Show all ${sorted.length} options`}
                   </button>
                 )}
+                <PerfDisclaimer />
                 <p className="text-xs leading-4 text-muted-foreground">
                   Every option keeps one spare node per site for rebuilds and survives at least two node failures.
                   {multiChassis && " A 4U chassis holds two nodes (30 or 45 drives each, 60 or 90 per chassis), so 4U node counts come in pairs."}{" "}

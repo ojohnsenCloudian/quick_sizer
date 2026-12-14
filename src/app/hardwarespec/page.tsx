@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { WarningBox } from "@/components/sizer-ui";
 import { ThroughputEstimator } from "@/components/throughput-estimator";
 import { usePerfMode } from "@/components/feature-flags";
-import { estimatePerformance, formatGBps, perfBasisNote } from "@/lib/performance";
+import { estimatePerformance, formatGBps, perfBasisNote, PERF_ESTIMATE_LABEL } from "@/lib/performance";
 import { hardwareModel, type DriveMedia as DriveType, type FormFactor, type HardwareId } from "@/lib/hardware";
 
 
@@ -449,7 +449,10 @@ export default function HardwareSpecPage() {
             </div>
           </div>
           <div title={perf ? perfBasisNote(perf) : undefined} className="flex flex-col gap-1 rounded-xl bg-muted/60 px-3.5 py-3">
-            <div className="text-xs text-muted-foreground">Est. throughput</div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>Est. throughput</span>
+              <span className="text-[10.5px] font-medium italic">{PERF_ESTIMATE_LABEL}</span>
+            </div>
             {perf ? (
               <>
                 <div className="flex items-baseline gap-3 tabular-nums">
@@ -464,8 +467,15 @@ export default function HardwareSpecPage() {
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {formatGBps(perf.readPerNode)} read, {formatGBps(perf.writePerNode)} write per node
-                  {perf.media === "flash" ? " · tested flash" : perf.basis === "measured" ? " · tested" : " · estimated"}
+                  {perf.media === "flash" ? " · S3 over TCP, tested" : perf.basis === "measured" ? " · S3 over TCP, tested" : " · S3 over TCP, estimated"}
                   {perfMode === "policy" && ". Writes drop once a protection policy is applied."}
+                  {perf.alt && (
+                    <span className="mt-1 block">
+                      S3 over RDMA: <span className="font-semibold text-foreground">{formatGBps(perf.alt.read)}</span> read,{" "}
+                      <span className="font-semibold text-foreground">{formatGBps(perf.alt.write)}</span> write
+                      {perf.alt.derived ? " · derived from the flash RDMA uplift" : " · tested"}
+                    </span>
+                  )}
                 </div>
               </>
             ) : null}

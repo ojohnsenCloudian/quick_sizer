@@ -7,6 +7,8 @@ export const NodeThroughputCurveDatumSchema = z.object({
   label: z.string(),
   Read: z.number(),
   Write: z.number(),
+  "RDMA read": z.number().optional(),
+  "RDMA write": z.number().optional(),
 });
 
 export type NodeThroughputCurveDatum = z.infer<typeof NodeThroughputCurveDatumSchema>;
