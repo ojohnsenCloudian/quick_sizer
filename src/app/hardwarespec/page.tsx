@@ -206,7 +206,7 @@ export default function HardwareSpecPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-7 px-4 pb-16 pt-6 text-sm sm:px-6">
-      <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-5">
           {/* Node picker */}
           <div className="flex flex-col gap-2.5">

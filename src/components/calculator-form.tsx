@@ -861,8 +861,8 @@ export function CalculatorForm({
               </button>
             ))}
             {result && step < 4 && (
-              <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="size-2 rounded-full bg-brand" />
+              <span className="ml-auto min-w-0 leading-5 sm:whitespace-nowrap">
+                <span className="mr-1.5 inline-block size-2 rounded-full bg-brand align-middle" />
                 Live estimate <strong className="text-foreground tabular-nums">{fmt(result.netUsableBytes)}</strong> usable ·{" "}
                 <strong className="text-foreground tabular-nums">{formatLicenseTiB(result.netUsableBytes)}</strong> to license
                 {perf && (

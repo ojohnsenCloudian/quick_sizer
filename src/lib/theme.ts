@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { THEME_STORAGE_KEY } from "@/lib/theme-script";
+import { THEME_COLORS, THEME_STORAGE_KEY } from "@/lib/theme-script";
 
 /** Light, dark, or follow the operating system. */
 export type ThemeChoice = "light" | "dark" | "system";
@@ -34,6 +34,7 @@ function applyTheme(choice: ThemeChoice) {
   el.classList.toggle("dark", resolved === "dark");
   el.setAttribute("data-theme", resolved);
   el.style.colorScheme = resolved;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", THEME_COLORS[resolved]));
   void window.getComputedStyle(document.body).opacity; // flush styles before transitions return
   requestAnimationFrame(() => calm.remove());
 }

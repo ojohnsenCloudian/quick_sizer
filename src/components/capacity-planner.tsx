@@ -462,7 +462,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                     <span className="font-normal text-muted-foreground">· grey raw, lime usable, line = target</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">Sort by</span>
+                    <span className="hidden text-xs text-muted-foreground sm:inline">Sort by</span>
                     <Seg options={SORT_KEYS} value={sort} onChange={setSort} label={(k) => SORT_LABELS[k]} small />
                   </div>
                 </div>

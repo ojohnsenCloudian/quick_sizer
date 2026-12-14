@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useUnderline } from "@/components/use-underline";
 import { useFeatures } from "@/components/feature-flags";
 import { isPathEnabled } from "@/lib/feature-list";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { ThemeCycleButton, ThemeToggle } from "@/components/theme-toggle";
 
 /** The Cloudian wordmark, with light lettering in dark mode. */
 function Logo({ className, priority }: { className: string; priority?: boolean }) {
@@ -130,11 +130,11 @@ export function SiteNav() {
 function TopRow({ openSaved, pathname }: { openSaved: boolean; pathname: string }) {
   const helpActive = pathname.startsWith(HELP.href);
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex items-center justify-between gap-3 sm:gap-4">
       <Link href="/" className="flex shrink-0 items-center">
-        <Logo className="h-[22px] w-auto" priority />
+        <Logo className="h-[19px] w-auto sm:h-[22px]" priority />
       </Link>
-      <div className="flex items-center gap-1.5 text-[13px] font-medium">
+      <div className="flex items-center gap-1 text-[13px] font-medium sm:gap-1.5">
         {openSaved && <OpenSaved variant="pill" />}
         <Link
           href={HELP.href}
@@ -146,7 +146,8 @@ function TopRow({ openSaved, pathname }: { openSaved: boolean; pathname: string 
         >
           {HELP.label}
         </Link>
-        <ThemeToggle className="ml-1" />
+        <ThemeToggle className="ml-1 hidden sm:inline-flex" />
+        <ThemeCycleButton className="sm:hidden" />
       </div>
     </div>
   );

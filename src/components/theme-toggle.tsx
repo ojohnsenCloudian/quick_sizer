@@ -39,3 +39,27 @@ export function ThemeToggle({ size = "md", className }: { size?: "sm" | "md"; cl
     </div>
   );
 }
+
+const NEXT: Record<ThemeChoice, ThemeChoice> = { light: "dark", dark: "system", system: "light" };
+
+/** One button that steps light → dark → system; for narrow headers where the three-way switch won't fit. */
+export function ThemeCycleButton({ className }: { className?: string }) {
+  const choice = useThemeChoice();
+  const current = OPTIONS.find((o) => o.value === choice) ?? OPTIONS[2];
+  const next = OPTIONS.find((o) => o.value === NEXT[choice])!;
+  const Icon = current.Icon;
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(next.value)}
+      aria-label={`Colour theme: ${current.label.replace(" theme", "").toLowerCase()}. Switch to ${next.label.toLowerCase()}`}
+      title={`${current.label} · tap for ${next.label.toLowerCase()}`}
+      className={cn(
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/40",
+        className
+      )}
+    >
+      <Icon className="size-[15px]" strokeWidth={2} />
+    </button>
+  );
+}
