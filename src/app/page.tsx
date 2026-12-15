@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRightIcon, DatabaseIcon, GaugeIcon, InfoIcon, MessageSquareTextIcon, NetworkIcon, TrendingUpIcon } from "lucide-react";
+import { ArrowRightIcon, ArrowUpRightIcon, DatabaseIcon, GaugeIcon, InfoIcon, NetworkIcon, ServerIcon, SparklesIcon, TrendingUpIcon } from "lucide-react";
 import { findConfigByCode } from "@/app/actions";
 import { cleanCode, codeKind, codeRemaining, formatCode } from "@/lib/code-format";
 import { handOffCode } from "@/lib/open-saved";
@@ -20,71 +20,59 @@ const GOALS = [
     path: "/new",
     icon: DatabaseIcon,
     title: "Plan a new cluster",
-    text: "Tell us how much data you need to store. We recommend the servers and explain why.",
+    text: "Say how much data you need to store. We recommend the servers and explain why.",
   },
   {
     href: "/expansion",
     path: "/expansion",
     icon: TrendingUpIcon,
-    title: "Grow an existing cluster",
+    title: "Grow a cluster",
     text: "Add servers to what you run today and see exactly what you gain.",
   },
   {
     href: "/throughput",
     path: "/throughput",
     icon: GaugeIcon,
-    title: "I need a certain speed",
+    title: "Hit a speed target",
     text: "Start from how fast data must be written or read, for backups, restores or AI.",
   },
   {
-    href: "/smart",
-    path: "/smart",
-    icon: MessageSquareTextIcon,
-    title: "Not sure? Describe it",
-    text: "Type what you need in your own words, like “1 PB that survives losing a site”.",
+    href: "/new",
+    path: "/new",
+    icon: ServerIcon,
+    title: "Start from hardware",
+    text: "Already picked the servers? See the usable space they give you, live.",
   },
 ];
 
+const ASK_EXAMPLES: [string, string][] = [
+  ["1 PB across 2 sites", "1 PB across 2 sites"],
+  ["500 TB on all-flash", "500 TB on all-flash"],
+  ["20 GB/s read, 10 GB/s write", "20 GB/s read and 10 GB/s write"],
+  ["Add 3 nodes to a 6-node cluster", "We have 6 nodes with 12x16TB on EC 4+2, add 3 nodes with 20TB drives"],
+];
+
 const MORE_TOOLS = [
-  { href: "/new", label: "Size from hardware you already picked" },
   { href: "/hardwarespec", label: "Hardware guide" },
   { href: "/kvcache", label: "KV-cache explorer" },
   { href: "/mcp", label: "Use from your AI assistant" },
 ];
 
 const STEPS = [
-  ["Say what you need", "Space, speed or growth, in everyday terms. Examples and helpers fill in the numbers if you're unsure."],
-  ["Get a recommendation", "We try every server, drive and protection option, recommend one, and explain it in plain words."],
+  ["Say what you need", "Space, speed or growth, in everyday terms. Examples and helpers fill in what you don't know yet."],
+  ["Get a recommendation", "We try every server, drive and protection option, recommend one and explain it in plain words."],
   ["Share or present it", "Get a link and a 6-digit code to share, or show it full screen in a meeting."],
 ];
 
 export default function LandingPage() {
   const flags = useFeatures();
   return (
-    <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-14 px-4 pb-[72px] pt-10 text-sm sm:px-6 sm:pt-14">
-      <section className="grid grid-cols-1 items-end gap-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <Hero />
-        <OpenSavedCard />
-      </section>
+    <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-10 px-4 pb-[72px] pt-6 text-sm sm:px-6 sm:pt-8">
+      <Hero />
 
-      {/* How it works */}
-      <section className="grid gap-3 md:grid-cols-3">
-        {STEPS.map(([title, text], i) => (
-          <div key={title} className="flex gap-3.5 rounded-[14px] border border-border/70 bg-card px-[18px] py-4">
-            <span
-              className={cn(
-                "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold",
-                i === 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-              )}
-            >
-              {i + 1}
-            </span>
-            <div>
-              <div className="font-semibold">{title}</div>
-              <div className="mt-0.5 text-[13px] text-pretty text-muted-foreground">{text}</div>
-            </div>
-          </div>
-        ))}
+      <section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <HowItWorks />
+        <OpenSavedCard />
       </section>
 
       <QuickEstimate />
@@ -110,61 +98,150 @@ export default function LandingPage() {
   );
 }
 
-// ── hero: what do you want to do? ────────────────────────────────────────────
+// ── hero: headline, ask box, and the four ways in ────────────────────────────
 
 function Hero() {
+  const router = useRouter();
   const flags = useFeatures();
+  const [ask, setAsk] = useState("");
+  const canAsk = isPathEnabled(flags, "/smart");
   const goals = GOALS.filter((g) => isPathEnabled(flags, g.path));
   const more = MORE_TOOLS.filter((t) => isPathEnabled(flags, t.href));
+  const go = (q: string) => q.trim() && router.push(`/smart?q=${encodeURIComponent(q.trim())}`);
 
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-[13px] font-semibold uppercase tracking-[.08em] text-muted-foreground">Cloudian Sizing Tools</h1>
-        <p className="mt-2.5 text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px]">What do you want to do?</p>
-        <p className="mt-2 max-w-[520px] text-base text-pretty text-muted-foreground">
-          Size Cloudian HyperStore storage without being a storage specialist. Pick a starting point; you can change anything later.
+    <section className="relative isolate overflow-hidden rounded-[28px] bg-hero px-5 pb-6 pt-10 text-white sm:px-10 sm:pb-10 sm:pt-14">
+      {/* light: two soft glows over a faint grid that fades out from the top */}
+      <div aria-hidden className="pointer-events-none absolute -right-32 -top-40 -z-10 size-[560px] rounded-full bg-brand/[0.22] blur-[90px]" />
+      <div aria-hidden className="pointer-events-none absolute -bottom-48 -left-40 -z-10 size-[520px] rounded-full bg-[oklch(0.6_0.14_240)]/[0.25] blur-[100px]" />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(to_right,rgb(255_255_255/0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.06)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_80%_70%_at_50%_0%,black,transparent)]"
+      />
+
+      <div className="flex flex-col items-start gap-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
+        <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-medium text-white/80 backdrop-blur">
+          <span className="relative flex size-2">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand/70 motion-reduce:hidden" />
+            <span className="relative inline-flex size-2 rounded-full bg-brand" />
+          </span>
+          Cloudian Sizing Tools · for HyperStore
+        </span>
+
+        <h1 className="max-w-[900px] text-[42px] font-semibold leading-[1.02] tracking-[-0.045em] text-balance sm:text-[64px] lg:text-[76px]">
+          Size your storage.{" "}
+          <span className="bg-gradient-to-r from-brand via-[oklch(0.9_0.15_140)] to-[oklch(0.85_0.12_190)] bg-clip-text text-transparent">
+            Skip the jargon.
+          </span>
+        </h1>
+        <p className="max-w-[580px] text-base leading-relaxed text-pretty text-white/70 sm:text-lg">
+          Tell us what you need in everyday terms. We work out the servers, drives and protection, recommend one, and
+          explain it in plain words.
         </p>
-      </div>
-      <nav aria-label="Start" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {goals.map(({ href, icon: Icon, title, text }, i) => (
-          <Link
-            key={href}
-            href={href}
-            className={cn(
-              "group flex gap-3.5 rounded-2xl border px-4 py-4 transition-colors sm:px-5",
-              i === 0 ? "border-brand/70 bg-brand/[0.1] hover:bg-brand/[0.18]" : "border-border/80 bg-card hover:border-primary"
-            )}
-          >
-            <span
-              className={cn(
-                "inline-flex size-10 shrink-0 items-center justify-center rounded-xl",
-                i === 0 ? "bg-brand text-brand-foreground" : "bg-muted text-foreground"
-              )}
+
+        {canAsk && (
+          <div className="flex w-full max-w-[760px] flex-col gap-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                go(ask);
+              }}
+              className="flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] p-2 pl-4 shadow-[0_10px_40px_-10px_rgb(0_0_0/0.5)] backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-brand/70 focus-within:ring-4 focus-within:ring-brand/20"
             >
-              <Icon className="size-5" />
-            </span>
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="flex items-center gap-1.5 text-[16px] font-semibold">
-                {title}
-                <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+              <SparklesIcon className="size-5 shrink-0 text-brand" aria-hidden />
+              <input
+                value={ask}
+                onChange={(e) => setAsk(e.target.value)}
+                aria-label="Describe what you need"
+                placeholder="e.g. 2 PB across 2 sites"
+                className="h-11 min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-white/40 sm:text-lg"
+              />
+              <button
+                type="submit"
+                disabled={!ask.trim()}
+                className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-brand px-4 text-[15px] font-semibold text-brand-foreground transition-[background-color,opacity] hover:bg-brand/85 disabled:opacity-60"
+              >
+                <span className="hidden sm:inline">Size it</span>
+                <ArrowRightIcon className="size-4" />
+              </button>
+            </form>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-white/50">Try</span>
+              {ASK_EXAMPLES.map(([label, q]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => go(q)}
+                  className="h-7 whitespace-nowrap rounded-full border border-white/15 bg-white/[0.04] px-3 font-medium text-white/75 transition-colors hover:border-brand/70 hover:text-white"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-10 flex flex-col gap-3 sm:mt-12">
+        <div className="text-xs font-semibold uppercase tracking-[0.1em] text-white/50">{canAsk ? "Or pick a starting point" : "Pick a starting point"}</div>
+        <nav aria-label="Start" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {goals.map(({ href, icon: Icon, title, text }, i) => (
+            <Link
+              key={href}
+              href={href}
+              style={{ animationDelay: `${120 + i * 70}ms` }}
+              className="group relative flex items-start gap-3.5 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.05] p-4 sm:flex-col sm:gap-3 sm:p-5 backdrop-blur-sm transition-[transform,border-color,background-color] duration-200 animate-in fade-in slide-in-from-bottom-2 fill-mode-both hover:-translate-y-0.5 hover:border-brand/60 hover:bg-white/[0.08] motion-reduce:hover:translate-y-0"
+            >
+              <span aria-hidden className="pointer-events-none absolute -right-10 -top-10 size-28 rounded-full bg-brand/0 blur-2xl transition-colors duration-300 group-hover:bg-brand/20" />
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/15 text-brand ring-1 ring-inset ring-brand/30">
+                <Icon className="size-5" />
               </span>
-              <span className="text-[13px] leading-[18px] text-pretty text-muted-foreground">{text}</span>
-            </span>
-          </Link>
-        ))}
-      </nav>
-      {more.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
-          <span className="text-muted-foreground">More tools:</span>
-          {more.map((t) => (
-            <Link key={t.href} href={t.href} className="font-medium text-foreground underline-offset-2 hover:underline">
-              {t.label}
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="text-[16px] font-semibold tracking-[-0.01em] sm:text-[17px]">{title}</span>
+                <span className="text-[13px] leading-[19px] text-pretty text-white/60">{text}</span>
+              </span>
+              <span className="mt-auto hidden items-center gap-1.5 text-[13px] font-semibold text-brand sm:inline-flex">
+                Start
+                <ArrowRightIcon className="size-3.5 transition-transform group-hover:translate-x-1" />
+              </span>
+              <ArrowRightIcon className="mt-2.5 size-4 shrink-0 text-brand sm:hidden" aria-hidden />
             </Link>
           ))}
-        </div>
-      )}
-    </div>
+        </nav>
+        {more.length > 0 && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px]">
+            <span className="text-white/50">More tools</span>
+            {more.map((t) => (
+              <Link key={t.href} href={t.href} className="inline-flex items-center gap-1 font-medium text-white/80 transition-colors hover:text-white">
+                {t.label}
+                <ArrowUpRightIcon className="size-3.5 text-white/40" />
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ── how it works ─────────────────────────────────────────────────────────────
+
+function HowItWorks() {
+  return (
+    <section className="flex flex-col gap-5 rounded-[22px] border border-border/80 bg-card px-6 py-6 shadow-[0_1px_2px_rgb(0_0_0/0.04)] sm:px-7">
+      <h2 className="text-[15px] font-semibold">How it works</h2>
+      <ol className="grid grid-cols-1 gap-5 md:grid-cols-3 md:gap-6">
+        {STEPS.map(([title, text], i) => (
+          <li key={title} className="relative flex flex-col gap-2">
+            <span className="bg-gradient-to-br from-foreground to-foreground/30 bg-clip-text text-[40px] font-semibold leading-none tracking-[-0.05em] text-transparent tabular-nums">
+              0{i + 1}
+            </span>
+            <span className="text-[15px] font-semibold">{title}</span>
+            <span className="text-[13px] leading-[19px] text-pretty text-muted-foreground">{text}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -249,7 +326,7 @@ function OpenSavedCard() {
   return (
     <div
       id="open-saved"
-      className="flex scroll-mt-6 flex-col gap-3.5 rounded-[18px] border border-border/80 bg-card px-6 py-[22px] shadow-[0_1px_2px_rgb(0_0_0/0.04)]"
+      className="flex h-full scroll-mt-6 flex-col justify-center gap-3.5 rounded-[22px] border border-border/80 bg-card px-6 py-[22px] shadow-[0_1px_2px_rgb(0_0_0/0.04)]"
     >
       <div>
         <h2 className="text-[15px] font-semibold">Open a saved sizing</h2>
@@ -397,7 +474,7 @@ function QuickEstimate() {
   ];
 
   return (
-    <section className="relative grid grid-cols-1 items-center gap-8 overflow-hidden rounded-[18px] bg-hero px-6 py-7 text-white sm:px-8 md:grid-cols-[minmax(0,1fr)_auto]">
+    <section className="relative grid grid-cols-1 items-center gap-8 overflow-hidden rounded-[24px] bg-hero px-6 py-7 text-white sm:px-8 md:grid-cols-[minmax(0,1fr)_auto]">
       <div className="pointer-events-none absolute -right-20 -top-20 size-80 rounded-full bg-brand/15 blur-[40px]" />
       <div className="relative flex flex-col gap-[18px]">
         <div>
