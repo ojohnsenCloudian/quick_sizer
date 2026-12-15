@@ -152,7 +152,7 @@ export function SharedSizingView({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <PresentButton input={input} unit={unit} />
+          <PresentButton what={{ kind: "sizing", input }} unit={unit} />
           <CopyLinkButton />
           {features.expansion && (
             <Link href={expansionUrl(input)} className={BTN_OUTLINE}>

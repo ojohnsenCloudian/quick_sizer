@@ -22,6 +22,7 @@ import {
   TargetIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PresentButton, capacityContext, throughputContext } from "@/components/presentation-view";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { LicenseBadge, PerfDisclaimer, ThroughputBadge, TipBox, WarningBox } from "@/components/sizer-ui";
 import { formatBytes, type DriveSizeUnit } from "@/lib/calculator";
@@ -491,9 +492,21 @@ function CapacityAnswer({ a }: { a: Extract<SmartAnswer, { kind: "capacity" }> }
             </div>
             <Tolerance o={o} />
             <p className="text-xs leading-4 text-muted-foreground">{SORT_HINTS[keys[0]]}</p>
-            <Link href={sizerHref(o)} className={cn(primaryBtn, "mt-auto")}>
-              Open in sizer <ArrowRightIcon className="size-4" />
-            </Link>
+            <div className="mt-auto flex flex-wrap gap-2">
+              <Link href={sizerHref(o)} className={cn(primaryBtn, "flex-1")}>
+                Open in sizer <ArrowRightIcon className="size-4" />
+              </Link>
+              <PresentButton
+                what={{
+                  kind: "sizing",
+                  input: o.input,
+                  perf: estimatePerformance(o.input.nodes, o.input.drivesPerNode, o.input, mode, o.model.media, transport),
+                  context: capacityContext(a.query),
+                }}
+                unit={unit}
+                className="flex-1"
+              />
+            </div>
           </article>
         ))}
       </div>
@@ -538,9 +551,16 @@ function ThroughputAnswer({ a }: { a: Extract<SmartAnswer, { kind: "throughput" 
             </div>
             <Tolerance o={o} />
             <p className="text-xs leading-4 text-muted-foreground">{TP_PICK_HINTS[keys[0]]}</p>
-            <Link href={sizerHref(o)} className={cn(primaryBtn, "mt-auto")}>
-              Open in sizer <ArrowRightIcon className="size-4" />
-            </Link>
+            <div className="mt-auto flex flex-wrap gap-2">
+              <Link href={sizerHref(o)} className={cn(primaryBtn, "flex-1")}>
+                Open in sizer <ArrowRightIcon className="size-4" />
+              </Link>
+              <PresentButton
+                what={{ kind: "sizing", input: o.input, perf: o.perf, context: throughputContext(a.query) }}
+                unit={displayUnitFor(a.query.capUnit)}
+                className="flex-1"
+              />
+            </div>
           </article>
         ))}
       </div>
@@ -615,9 +635,12 @@ function FixedCard({ o, target, badge, big }: { o: FixedOption; target?: number;
         <WarningBox key={w}>{w}</WarningBox>
       ))}
       <Tolerance o={o} />
-      <Link href={o.href} className={cn(big ? primaryBtn : secondaryBtn, "mt-auto w-fit")}>
-        Open in sizer <ArrowRightIcon className="size-4" />
-      </Link>
+      <div className="mt-auto flex flex-wrap gap-2">
+        <Link href={o.href} className={cn(big ? primaryBtn : secondaryBtn, "w-fit")}>
+          Open in sizer <ArrowRightIcon className="size-4" />
+        </Link>
+        <PresentButton what={{ kind: "sizing", input: o.input, perf: o.perf }} unit={unit} />
+      </div>
     </article>
   );
 }
@@ -672,9 +695,12 @@ function ExpandAnswer({ a }: { a: Extract<SmartAnswer, { kind: "expand" }> }) {
           <LicenseBadge bytes={x.after.net} label="To license after" extra={`+${((x.gain) / 1024 ** 4).toLocaleString("en-US", { maximumFractionDigits: 2 })} TiB`} />
         </div>
         {x.notes.map((n) => (n.tone === "warn" ? <WarningBox key={n.text}>{n.text}</WarningBox> : <TipBox key={n.text}>{n.text}</TipBox>))}
-        <Link href={a.href} className={cn(primaryBtn, "w-fit")}>
-          Open in Expand <ArrowRightIcon className="size-4" />
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href={a.href} className={cn(primaryBtn, "w-fit")}>
+            Open in Expand <ArrowRightIcon className="size-4" />
+          </Link>
+          <PresentButton what={{ kind: "expansion", plan }} unit={unit} />
+        </div>
       </article>
       <PerfDisclaimer />
     </section>

@@ -744,7 +744,7 @@ export function CalculatorForm({
             <div className="text-xs text-white/65">
               of {fmt(result.rawBytes)} raw · {Math.round(result.efficiency * 1000) / 10}% efficiency · 90% stop-write
             </div>
-            <PresentButton input={input} unit={displayUnit} tone="dark" className="mt-2" />
+            <PresentButton what={{ kind: "sizing", input }} unit={displayUnit} className="mt-3" />
           </>
         ) : (
           <div className="max-w-[260px] text-pretty text-xs text-white/55">{emptyHint}</div>

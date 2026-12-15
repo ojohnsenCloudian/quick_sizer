@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CheckIcon, InfoIcon, Link2Icon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { PresentButton } from "@/components/presentation-view";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { loadConfigByCode } from "@/app/actions";
 import { cleanCode, codeKind, formatCode } from "@/lib/code-format";
@@ -492,6 +493,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
             <div className="text-xs text-white/65">
               {fmt(before.netUsableBytes)} today · {x.totalNodes} nodes · {policyName(plan, x.nK, x.nM)}
             </div>
+            <PresentButton what={{ kind: "expansion", plan }} unit={displayUnit} className="mt-3" />
           </>
         ) : before ? (
           <>

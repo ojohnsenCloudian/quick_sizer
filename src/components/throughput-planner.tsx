@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRightIcon, GaugeIcon, ShieldCheckIcon, SparkleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { PresentButton, throughputContext } from "@/components/presentation-view";
 import { useTrackSizing } from "@/lib/track";
 import { LicenseBadge, NumberField, PerfDisclaimer, WarningBox } from "@/components/sizer-ui";
 import { usePerfMode } from "@/components/feature-flags";
@@ -451,14 +452,21 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
                       {toleranceText(o)}
                     </div>
                     <p className="text-xs leading-4 text-muted-foreground">{TP_PICK_HINTS[keys[0]]}</p>
-                    <Link
-                      href={sizerHref(o)}
-                      scroll={false}
-                      onClick={openOption}
-                      className="mt-auto inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-primary font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
-                    >
-                      Use this <ArrowRightIcon className="size-4" />
-                    </Link>
+                    <div className="mt-auto flex flex-wrap gap-2">
+                      <Link
+                        href={sizerHref(o)}
+                        scroll={false}
+                        onClick={openOption}
+                        className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
+                      >
+                        Use this <ArrowRightIcon className="size-4" />
+                      </Link>
+                      <PresentButton
+                        what={{ kind: "sizing", input: o.input, perf: o.perf, context: throughputContext(q) }}
+                        unit={capUnit}
+                        className="flex-1"
+                      />
+                    </div>
                   </article>
                 ))}
               </div>
