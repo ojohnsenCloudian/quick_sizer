@@ -30,7 +30,7 @@ const ALL_TOOLS = [
   {
     label: "Smart Sizer",
     href: "/smart",
-    desc: "Describe what you need in plain English and get the sizing. Worked out on your device, no AI.",
+    desc: "Describe what you need in plain English and get the sizing.",
   },
   {
     label: "Expand",

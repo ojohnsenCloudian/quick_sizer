@@ -6,7 +6,8 @@
     "dev": "next dev -p 5344",
     "build": "next build",
     "start": "next start -p 5344",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import ./tests/register.mjs --test --experimental-test-isolation=none \"tests/**/*.test.ts\""
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

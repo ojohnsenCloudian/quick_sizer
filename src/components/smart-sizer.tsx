@@ -3,15 +3,18 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Select as SelectPrimitive } from "@base-ui/react/select";
 import {
   ArrowRightIcon,
   CheckIcon,
+  ChevronDownIcon,
   CornerDownLeftIcon,
   CpuIcon,
   GaugeIcon,
   HardDriveIcon,
   LockIcon,
   PlusIcon,
+  RotateCcwIcon,
   ServerIcon,
   ShieldCheckIcon,
   SparkleIcon,
@@ -26,7 +29,20 @@ import { displayUnitFor, sizerHref, toleranceText, SORT_HINTS, SORT_LABELS, type
 import { LIMIT_LABELS, TP_PICK_HINTS, TP_PICK_LABELS } from "@/lib/throughput-planner";
 import { estimatePerformance, type PerfTransport } from "@/lib/performance";
 import { SPECS } from "@/lib/hardware-specs";
-import { smartSize, SMART_EXAMPLES, type FixedOption, type SmartAnswer, type SmartResult } from "@/lib/smart-sizer";
+import { Select, SelectContent, SelectItem } from "@/components/ui/select";
+import {
+  chipChoices,
+  smartSize,
+  stillValid,
+  OVERRIDE_KEYS,
+  SMART_EXAMPLES,
+  type Chip,
+  type ChipField,
+  type FixedOption,
+  type SmartAnswer,
+  type SmartOverrides,
+  type SmartResult,
+} from "@/lib/smart-sizer";
 
 const CAN_ASK = [
   {
@@ -62,18 +78,50 @@ const CAN_ASK = [
 ];
 
 /** Describe a sizing in plain English; answered on the device with the sizer's own engines. */
-export function SmartSizer({ initial }: { initial: string }) {
+export function SmartSizer({ initial, initialOverrides }: { initial: string; initialOverrides: SmartOverrides }) {
   const router = useRouter();
   const mode = usePerfMode();
   const [text, setText] = useState(initial);
   const [asked, setAsked] = useState(initial);
-  const result = useMemo(() => smartSize(asked, mode), [asked, mode]);
+  const [overrides, setOverrides] = useState<SmartOverrides>(initialOverrides);
+  const result = useMemo(() => smartSize(asked, mode, overrides), [asked, mode, overrides]);
+
+  function link(q: string, o: SmartOverrides) {
+    if (!q) return "/smart";
+    const params = new URLSearchParams({ q });
+    for (const k of OVERRIDE_KEYS) if (o[k] !== undefined) params.set(k, String(o[k]));
+    return `/smart?${params}`;
+  }
+
+  /** A chip's menu: apply the pick, then drop picks the change made impossible (EC 4+2 after moving to 3 sites). */
+  function correct(field: ChipField, value: string) {
+    if (!result) return;
+    let next: SmartOverrides = { ...overrides, [field]: field === "dc" || field === "ds" ? Number(value) : value };
+    for (let pass = 0; pass < 2; pass++) {
+      const r = smartSize(asked, mode, next);
+      if (!r) break;
+      for (const dep of ["prot", "ff", "ds"] as const) {
+        if (dep === field || !r.chips.some((c) => c.field === dep)) continue;
+        if (stillValid(dep, r)) continue;
+        const first = chipChoices(dep, r)[0].value;
+        next = { ...next, [dep]: dep === "ds" ? Number(first) : first };
+      }
+    }
+    setOverrides(next);
+    router.replace(link(asked, next), { scroll: false });
+  }
+
+  function resetCorrections() {
+    setOverrides({});
+    router.replace(link(asked, {}), { scroll: false });
+  }
 
   function ask(q: string) {
     const clean = q.trim().slice(0, 600);
     setText(clean);
     setAsked(clean);
-    router.replace(clean ? `/smart?q=${encodeURIComponent(clean)}` : "/smart", { scroll: false });
+    setOverrides({});
+    router.replace(link(clean, {}), { scroll: false });
     // On a phone the answer starts below the fold; bring it up.
     if (clean && window.matchMedia("(max-width: 767px)").matches) {
       requestAnimationFrame(() => document.getElementById("smart-answer")?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -134,13 +182,17 @@ export function SmartSizer({ initial }: { initial: string }) {
           </div>
           <p className="flex items-start gap-1.5 text-xs leading-4 text-white/55">
             <LockIcon className="mt-px size-3 shrink-0" />
-            Worked out on this device with the same rules as the sizer. No AI, and what you type isn&apos;t sent anywhere.
+            Worked out on this device with the same rules as the sizer.
           </p>
         </form>
       </section>
 
       <div id="smart-answer" className="scroll-mt-16">
-        {result ? <Answer result={result} onAsk={ask} /> : <CanAsk onAsk={ask} />}
+        {result ? (
+          <Answer result={result} onAsk={ask} onCorrect={correct} onReset={Object.keys(overrides).length ? resetCorrections : undefined} />
+        ) : (
+          <CanAsk onAsk={ask} />
+        )}
       </div>
     </div>
   );
@@ -179,7 +231,8 @@ function CanAsk({ onAsk }: { onAsk: (q: string) => void }) {
       </div>
       <TipBox icon>
         Mention the sites (1 to 4), the protection (EC 4+2, RF3), the drive type (HDD or flash), the chassis (1U, 2U, 4U) and the drive size to narrow
-        it down. Anything left out gets a sensible default, marked as <strong className="font-semibold">assumed</strong>.
+        it down. Anything left out gets a sensible default, marked as <strong className="font-semibold">assumed</strong>. Click any of them in the
+        answer to change it.
       </TipBox>
     </section>
   );
@@ -187,7 +240,17 @@ function CanAsk({ onAsk }: { onAsk: (q: string) => void }) {
 
 // ── answer ───────────────────────────────────────────────────────────────────
 
-function Answer({ result, onAsk }: { result: SmartResult; onAsk: (q: string) => void }) {
+function Answer({
+  result,
+  onAsk,
+  onCorrect,
+  onReset,
+}: {
+  result: SmartResult;
+  onAsk: (q: string) => void;
+  onCorrect: (field: ChipField, value: string) => void;
+  onReset?: () => void;
+}) {
   const flags = useFeatures();
   const a = result.answer;
   const off =
@@ -197,7 +260,7 @@ function Answer({ result, onAsk }: { result: SmartResult; onAsk: (q: string) => 
 
   return (
     <div className="flex flex-col gap-5 animate-in fade-in slide-in-from-bottom-1 duration-200">
-      <Understood result={result} />
+      <Understood result={result} onCorrect={onCorrect} onReset={onReset} />
       {result.notes.length > 0 && (
         <TipBox icon>
           {result.notes.map((n) => (
@@ -226,28 +289,67 @@ function Answer({ result, onAsk }: { result: SmartResult; onAsk: (q: string) => 
   );
 }
 
-function Understood({ result }: { result: SmartResult }) {
+const CHIP_TITLE: Record<Chip["kind"], string> = {
+  read: "Read from your request. Click to change it.",
+  assumed: "Not in your request, so a default was used. Click to change it.",
+  set: "Changed here. Click to change it again.",
+};
+
+function ChipFace({ c, menu }: { c: Chip; menu?: boolean }) {
+  return (
+    <>
+      {c.kind === "read" && <CheckIcon className="size-3" strokeWidth={3} />}
+      {c.kind !== "read" && (
+        <span className="text-[10.5px] font-semibold uppercase tracking-[0.05em]">{c.kind === "set" ? "Changed" : "Assumed"}</span>
+      )}
+      {c.label}
+      {menu && <ChevronDownIcon className="-mr-1 size-3.5 opacity-60" />}
+    </>
+  );
+}
+
+const FIELD_NAME: Record<ChipField, string> = { dc: "Sites", prot: "Protection", media: "Drive type", ff: "Chassis", tr: "Transport", ds: "Drive size" };
+
+const chipCls = (kind: Chip["kind"]) =>
+  cn(
+    "inline-flex h-7 max-w-full items-center gap-1 rounded-full px-3 text-[13px] whitespace-nowrap",
+    kind === "read" && "bg-brand/20 font-semibold text-brand-ink-strong",
+    kind === "assumed" && "gap-1.5 border border-dashed border-control text-muted-foreground",
+    kind === "set" && "gap-1.5 bg-primary font-semibold text-primary-foreground"
+  );
+
+function Understood({
+  result,
+  onCorrect,
+  onReset,
+}: {
+  result: SmartResult;
+  onCorrect: (field: ChipField, value: string) => void;
+  onReset?: () => void;
+}) {
   if (!result.chips.length && !result.unused.length) return null;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Understood</span>
         {result.chips.map((c) =>
-          c.kind === "read" ? (
-            <span key={c.label} className="inline-flex h-7 items-center gap-1 rounded-full bg-brand/20 px-3 text-[13px] font-semibold text-brand-ink-strong">
-              <CheckIcon className="size-3" strokeWidth={3} />
-              {c.label}
-            </span>
+          c.field ? (
+            <ChipMenu key={c.label} c={c} field={c.field} result={result} onCorrect={onCorrect} />
           ) : (
-            <span
-              key={c.label}
-              title="Not in your request, so a default was used. Add it to your request to change it."
-              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-dashed border-control px-3 text-[13px] text-muted-foreground"
-            >
-              <span className="text-[10.5px] font-semibold uppercase tracking-[0.05em]">Assumed</span>
-              {c.label}
+            <span key={c.label} className={chipCls(c.kind)}>
+              <ChipFace c={c} />
             </span>
           )
+        )}
+        {onReset && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="ml-1 inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <RotateCcwIcon className="size-3" />
+            Undo changes
+          </button>
         )}
       </div>
       {result.unused.length > 0 && (
@@ -256,6 +358,50 @@ function Understood({ result }: { result: SmartResult }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** A chip that opens a short list of alternatives, so a misread is one click to fix. */
+function ChipMenu({
+  c,
+  field,
+  result,
+  onCorrect,
+}: {
+  c: Chip;
+  field: ChipField;
+  result: SmartResult;
+  onCorrect: (field: ChipField, value: string) => void;
+}) {
+  const choices = chipChoices(field, result);
+  return (
+    <Select
+      value={String(result.current[field])}
+      onValueChange={(v) => {
+        if (v != null && String(v) !== String(result.current[field])) onCorrect(field, String(v));
+      }}
+    >
+      <SelectPrimitive.Trigger
+        title={CHIP_TITLE[c.kind]}
+        aria-label={`${FIELD_NAME[field]}: ${c.label}${c.kind === "assumed" ? " (assumed)" : c.kind === "set" ? " (changed)" : ""}. Change`}
+        className={cn(
+          chipCls(c.kind),
+          "cursor-pointer outline-none transition-[box-shadow,background-color] focus-visible:ring-[3px] focus-visible:ring-brand/40",
+          c.kind === "read" && "hover:bg-brand/30",
+          c.kind === "assumed" && "hover:border-solid hover:border-primary/40 hover:text-foreground",
+          c.kind === "set" && "hover:bg-primary/85"
+        )}
+      >
+        <ChipFace c={c} menu />
+      </SelectPrimitive.Trigger>
+      <SelectContent alignItemWithTrigger={false} align="start" className="w-auto min-w-44">
+        {choices.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

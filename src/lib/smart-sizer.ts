@@ -9,6 +9,8 @@ import {
   isEcPolicy,
   policyShortName,
   DC_POLICIES,
+  EC_DISTRIBUTED_4DC_PRESETS,
+  EC_DISTRIBUTED_PRESETS,
   EC_MIN_K,
   EC_MIN_M,
   POLICY_MIN_NODES,
@@ -39,6 +41,127 @@ import { throughputOptions, tpHighlights, tpQueryToSearch, type ThroughputOption
 import { computeExpansion, expansionPerformance, planToSearch, type ExpansionPlan } from "./expansion";
 import { estimatePerformance, mediaForDriveSize, type PerfMode, type PerfTransport, type PerformanceEstimate } from "./performance";
 
+// ── vocabulary ───────────────────────────────────────────────────────────────
+
+/**
+ * Every word the reader knows, grouped by meaning. The patterns below are built from these lists, and spelling
+ * fixes aim at them, so teaching it a new word ("spindles", "geo sites") means adding it here.
+ * A space or hyphen in an entry matches a space, a hyphen or nothing ("data center", "data-center", "datacenter").
+ */
+export const WORDS = {
+  site: ["data center", "data centers", "data centre", "data centres", "dc", "dcs", "site", "sites", "location", "locations",
+    "region", "regions", "zone", "zones", "az", "azs", "availability zone", "availability zones"],
+  node: ["node", "nodes", "server", "servers", "appliance", "appliances", "machine", "machines", "box", "boxes"],
+  drive: ["drive", "drives", "disk", "disks", "hdds", "ssds", "nvmes", "spindle", "spindles"],
+  flash: ["all-flash", "flash", "nvme", "ssd", "ssds", "qlc", "tlc"],
+  hdd: ["hard disk", "hard disks", "hard drive", "hard drives", "spinning disk", "spinning disks", "spinning drive", "spinning drives",
+    "spinning", "spinners", "hdd", "hdds", "nl-sas", "sas", "sata", "disk-based"],
+  rdma: ["rdma", "roce v2", "roce", "infiniband"],
+  tcp: ["tcp/ip", "tcp"],
+  ec: ["erasure coding", "erasure coded", "erasure code", "ec"],
+  rf: ["replication", "replicated", "replicas", "replica", "mirrored", "mirroring", "mirrors", "mirror", "copies"],
+  read: ["reads", "read", "reading", "gets", "get", "downloads", "download", "retrieval", "restores", "restore"],
+  write: ["writes", "write", "writing", "puts", "put", "uploads", "upload", "ingestion", "ingest", "backups", "backup"],
+  add: ["add", "adding", "added", "expand", "expanding", "expansion", "extend", "extending", "grow", "growing",
+    "scale-out", "scaling-out", "upgrade", "upgrading"],
+  more: ["more", "new", "additional", "extra", "another"],
+  existing: ["existing", "current", "old", "today's"],
+  not: ["no", "not", "without", "avoid", "avoiding", "exclude", "excluding", "except", "never", "non", "don't want", "don't use",
+    "don't need", "do not want", "do not use", "do not need", "rather than", "instead of", "other than"],
+  atMost: ["at most", "up to", "no more than", "not more than", "a maximum of", "maximum of", "maximum", "max"],
+  below: ["fewer than", "less than", "under", "below"],
+  atLeast: ["at least", "no fewer than", "no less than", "a minimum of", "minimum of", "minimum", "min"],
+  above: ["more than", "over", "above"],
+} as const;
+
+const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+/** A non-capturing alternation of the words, longest first so "hard drives" wins over "hard". */
+const alt = (words: readonly string[]) =>
+  `(?:${[...words].sort((a, b) => b.length - a.length).map((w) => esc(w).replace(/[ -]/g, "[\\s-]*")).join("|")})`;
+
+const SMALL: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+
+// ── spelling ─────────────────────────────────────────────────────────────────
+
+/** Words a misspelling can be corrected to: the single words above plus the unit and protection words. */
+const TARGETS = new Set([
+  ...Object.values(WORDS).flat().filter((w) => /^[a-z]{4,}$/.test(w)),
+  ...Object.keys(SMALL), ...Object.keys(TENS),
+  "petabyte", "petabytes", "terabyte", "terabytes", "pebibyte", "pebibytes", "tebibyte", "tebibytes", "gigabytes",
+  "erasure", "coding", "parity", "headroom", "throughput", "bandwidth", "capacity", "usable", "cluster", "distributed",
+  "specs", "specifications", "triple", "double", "single", "across", "center", "centre", "centers", "centres", "datacenter",
+  "datacenters", "data", "separate", "replicate", "terabyte", "petabytes",
+].filter((w) => w.length >= 4));
+
+/** Ordinary words that sit one letter away from a sizing word and must be left as they are. */
+const COMMON = new Set(
+  `sizes sized sides side notes note modes mode codes code coded nose noses nods rides ride wire wires wrote written writer
+  reader ready really real rear head heads road roads reed reads copy cope coping copied drove driven driver drivers dives diver
+  dries risk risks disc discs desk desks dusk flush flesh fresh flask clash slash cash crash hard card cards yard sits cites bites
+  rites suite suites spite books rack racks shelf units unit cost costs price budget speed fast slow large small plus minus times
+  then than them they there their these those this that what when where while white serve served serves nerves sever never
+  cookies regions religion tones bones cones ones done none gone tone lone phase phases party purity replay minor expend expert
+  glow grew extent extended exiting exciting exists currency simple singles singer tripe date dates spanning santa lead dead bread
+  later back coming going doing being make made takes take taken drawn draw ready ahead bead mead write's wired fire fires hire
+  hires tire tires mire wise rise rises side's nice mice node's needed needs mixed mix fixed fix ideas idea rate rates gate gates
+  cluster's sale sales sole soles save saves safe some same came come home hope rope pope zone's own owns town towns down`.split(/\s+/)
+);
+
+/** Damerau–Levenshtein distance, capped: anything above `max` returns max + 1. */
+function distance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    let rowMin = Infinity;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      rowMin = Math.min(rowMin, d[i][j]);
+    }
+    if (rowMin > max) return max + 1;
+  }
+  return d[a.length][b.length];
+}
+
+const SHORT_DOMAIN = new Set(["pb", "tb", "pib", "tib", "gb", "ec", "rf", "dc", "dcs", "hdd", "ssd", "u", "x", "gbs"]);
+
+/**
+ * Corrects near-miss spellings of sizing words ("petabye", "erasure codng"). Only a word next to a number or another
+ * sizing word is touched, and never a known English word, so "notes on drive sizes" stays as written.
+ */
+export function fixSpelling(lower: string): { text: string; fixes: { from: string; to: string }[] } {
+  const toks = [...lower.matchAll(/[a-z][a-z']*|\d[\d.+:x]*/g)];
+  const known = (w: string) => TARGETS.has(w) || STOP.has(w) || COMMON.has(w);
+  const domain = (w: string) => /^\d/.test(w) || TARGETS.has(w) || SHORT_DOMAIN.has(w) || /^\d*(pb|tb|u)$/.test(w);
+  const fixes: { from: string; to: string; at: number }[] = [];
+  toks.forEach((t, i) => {
+    const w = t[0];
+    if (w.length < 4 || /[\d']/.test(w) || known(w)) return;
+    const near = [toks[i - 1], toks[i + 1]].some((n) => n && domain(n[0]));
+    if (!near) return;
+    const max = w.length >= 7 ? 2 : 1;
+    let best: string | undefined;
+    let bestD = max + 1;
+    for (const target of TARGETS) {
+      const dd = distance(w, target, max);
+      if (dd < bestD) {
+        bestD = dd;
+        best = target;
+      }
+    }
+    if (best) fixes.push({ from: w, to: best, at: t.index! });
+  });
+  let text = lower;
+  for (const f of [...fixes].reverse()) text = text.slice(0, f.at) + f.to + text.slice(f.at + f.from.length);
+  return { text, fixes: fixes.map(({ from, to }) => ({ from, to })) };
+}
+
 // ── parsing ──────────────────────────────────────────────────────────────────
 
 interface Tok<T> {
@@ -68,6 +191,9 @@ export interface ParsedPrompt {
   plainGbs?: number;
   layouts: Tok<Layout>[];
   nodes: Tok<{ count: number; added: boolean; existing: boolean; perSite: boolean }>[];
+  /** "at least 10 nodes", "no more than 8 nodes". */
+  minNodes?: number;
+  maxNodes?: number;
   schemes: Tok<SchemeChoice & { change: boolean }>[];
   family?: Exclude<PolicyFamily, "any">;
   dc?: DcCount;
@@ -75,21 +201,19 @@ export interface ParsedPrompt {
   media: Tok<DriveMedia>[];
   formFactors: Tok<FormFactor>[];
   transport?: PerfTransport;
+  /** What was ruled out: "no flash", "not 4U", "without replication". */
+  not: { media?: DriveMedia; ff: FormFactor[]; transport?: PerfTransport; family?: Exclude<PolicyFamily, "any"> };
   headroom?: number;
   /** Where the first "add / expand / grow" word is, or -1. */
   addAt: number;
   existing: boolean;
   wantsSpecs: boolean;
   gbpsWord: boolean;
+  /** Spelling corrections made before reading. */
+  fixes: { from: string; to: string }[];
   /** Words that weren't used, for "Didn't use: …". */
   unused: string[];
 }
-
-const SMALL: Record<string, number> = {
-  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
-};
-const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 
 /** Lower-case, digits for number words, one spelling per unit. Keeps everything else so leftovers can be reported. */
 export function normalize(input: string): string {
@@ -115,7 +239,9 @@ export function normalize(input: string): string {
     .replace(/\b(?:a\s+)?couple(?:\s+of)?\b/g, "2")
     .replace(/\b(\d+)\s+hundred\b/g, (_, n) => String(Number(n) * 100))
     .replace(/\ba\s+hundred\b/g, "100")
-    .replace(/\b(\d+(?:\.\d+)?)\s*k\s+(tb|tib)\b/g, (_, n, u) => `${Number(n) * 1000} ${u}`);
+    .replace(/\b(\d+(?:\.\d+)?)\s*k\s+(tb|tib)\b/g, (_, n, u) => `${Number(n) * 1000} ${u}`)
+    // "6-node", "3-site", "2-way": the count and the word, apart.
+    .replace(/(\d)-([a-z])/g, "$1 $2");
   // Units.
   t = t
     .replace(/\b(\d+(?:\.\d+)?)\s*(?:gb|gib|gbytes?|gigabytes?)\s*(?:\/\s*s(?:ec(?:ond)?)?|ps|per\s+sec(?:ond)?|a\s+second|each\s+second)\b/g, "$1 gbs")
@@ -132,13 +258,21 @@ export function normalize(input: string): string {
 
 type Rule = [RegExp, (m: RegExpExecArray) => boolean | void];
 
-const MEDIA_WORD = "(?:nl-?sas|sas|sata|hdd|hard\\s+disk|nvme|ssd|flash|qlc|tlc|data)";
-const DRIVE_WORD = "(?:drives?|disks?|hdds?|ssds?|nvmes?|spindles?)";
+const MEDIA_WORD = `(?:${alt(WORDS.flash)}|${alt(WORDS.hdd)}|data)`;
+const DRIVE_WORD = alt(WORDS.drive);
+const NODE_WORD = alt(WORDS.node);
+const SITE_WORD = alt(WORDS.site);
+const READ_WORD = alt(WORDS.read);
+const WRITE_WORD = alt(WORDS.write);
 const NUM = "(\\d+(?:\\.\\d+)?)";
 const INT = "(\\d{1,4})";
+/** Up to three describing words between a count and "nodes": "6 new hdd 4u nodes". */
+const NODE_MODS = "((?:(?:[a-z][a-z'-]*|[124]u)\\s+){0,4}?)";
+const FF_RE = "([124])\\s*-?\\s*(?:u|ru|rack\\s*units?)\\b";
 
 export function parsePrompt(input: string): ParsedPrompt {
-  const text = normalize(input);
+  const spelled = fixSpelling(input.toLowerCase());
+  const text = normalize(spelled.text);
   let work = text;
   const consume = (at: number, len: number) => {
     work = work.slice(0, at) + " ".repeat(len) + work.slice(at + len);
@@ -157,6 +291,7 @@ export function parsePrompt(input: string): ParsedPrompt {
   };
   const before = (at: number, n = 32) => text.slice(Math.max(0, at - n), at);
   const after = (at: number, len: number, n = 24) => text.slice(at + len, at + len + n);
+  const is = (words: readonly string[], w: string) => new RegExp(`^${alt(words)}$`).test(w);
 
   const p: ParsedPrompt = {
     capacities: [],
@@ -165,42 +300,68 @@ export function parsePrompt(input: string): ParsedPrompt {
     schemes: [],
     media: [],
     formFactors: [],
+    not: { ff: [] },
     addAt: -1,
     existing: false,
     wantsSpecs: false,
     gbpsWord: /\bgbps\b/.test(input.toLowerCase()),
+    fixes: spelled.fixes,
     unused: [],
   };
 
+  /** Hardware words inside a node phrase ("6 hdd 4u nodes") still count. */
+  const nodeHardware = (mods: string, at: number) => {
+    const ff = mods.match(/\b([124])u\b/);
+    if (ff) p.formFactors.push({ at, v: `${ff[1]}u` as FormFactor });
+    if (new RegExp(`\\b${alt(WORDS.flash)}\\b`).test(mods)) p.media.push({ at, v: "flash" });
+    else if (new RegExp(`\\b${alt(WORDS.hdd)}\\b`).test(mods)) p.media.push({ at, v: "hdd" });
+  };
+
+  // ── ruled out: "no flash", "without replication", "not 4U", "no RDMA" ──
+  run([
+    [
+      new RegExp(
+        `\\b${alt(WORDS.not)}[\\s-]+(?:(?:any|the|a|an|to|use|using|of|on|with|need|want|for)\\s+){0,3}` +
+          `(?:(${alt(WORDS.flash)})|(${alt(WORDS.hdd)})|${FF_RE}|(${alt(WORDS.rdma)})|(${alt(WORDS.tcp)})|(${alt(WORDS.ec)})|(${alt(WORDS.rf)}))(?![a-z])`
+      ),
+      (m) => {
+        if (m[1]) p.not.media = "flash";
+        else if (m[2]) p.not.media = "hdd";
+        else if (m[3]) p.not.ff.push(`${m[3]}u` as FormFactor);
+        else if (m[4]) p.not.transport = "rdma";
+        else if (m[5]) p.not.transport = "tcp";
+        else if (m[6]) p.not.family = "ec";
+        else if (m[7]) p.not.family = "rf";
+      },
+    ],
+  ]);
+
   // ── throughput ──
-  const readW = "(?:reads?|reading|gets?|downloads?|retrieval|restores?)";
-  const writeW = "(?:writes?|writing|puts?|uploads?|ingest(?:ion)?|backups?)";
   const hasGbs = /\bgbs\b/.test(work);
   run([
-    [new RegExp(`${NUM}\\s*\\/\\s*${NUM}\\s*gbs\\s*(?:of\\s+)?(?:${readW}\\s*(?:\\/|and|&)\\s*${writeW}|r\\s*\\/\\s*w)`), (m) => {
+    [new RegExp(`${NUM}\\s*\\/\\s*${NUM}\\s*gbs\\s*(?:of\\s+)?(?:${READ_WORD}\\s*(?:\\/|and|&)\\s*${WRITE_WORD}|r\\s*\\/\\s*w)`), (m) => {
       p.read = Number(m[1]);
       p.write = Number(m[2]);
     }],
-    [new RegExp(`${NUM}\\s*gbs\\s*(?:of\\s+)?(?:for\\s+)?(?:both\\s+)?${readW}\\s*(?:and|&|\\/|or)\\s*${writeW}`), (m) => {
+    [new RegExp(`${NUM}\\s*gbs\\s*(?:of\\s+)?(?:for\\s+)?(?:both\\s+)?${READ_WORD}\\s*(?:and|&|\\/|or)\\s*${WRITE_WORD}`), (m) => {
       p.read = p.write = Number(m[1]);
     }],
-    [new RegExp(`\\b(${readW}|${writeW})\\s*(?:throughput|speed|bandwidth|performance|rate)?\\s*(?:of|at|:|=|is|to|around|about|~|needs?\\s+to\\s+be|should\\s+be|must\\s+be)?\\s*(?:at\\s+least\\s+|>\\s*|~\\s*)?${NUM}\\s*(gbs)?`), (m) => {
+    [new RegExp(`\\b(${READ_WORD}|${WRITE_WORD})\\s*(?:throughput|speed|bandwidth|performance|rate)?\\s*(?:of|at|:|=|is|to|around|about|~|needs?\\s+to\\s+be|should\\s+be|must\\s+be)?\\s*(?:at\\s+least\\s+|>\\s*|~\\s*)?${NUM}\\s*(gbs)?`), (m) => {
       if (!m[3] && !hasGbs) return false;
-      const isRead = new RegExp(`^${readW}$`).test(m[1]);
-      if (isRead) p.read = Number(m[2]);
+      if (is(WORDS.read, m[1])) p.read = Number(m[2]);
       else p.write = Number(m[2]);
     }],
-    [new RegExp(`${NUM}\\s*gbs\\s*(?:of\\s+)?(?:aggregate\\s+|sustained\\s+|total\\s+|client\\s+|s3\\s+)?(?:throughput\\s+|bandwidth\\s+)?(?:for\\s+)?(${readW}|${writeW})?`), (m) => {
+    [new RegExp(`${NUM}\\s*gbs\\s*(?:of\\s+)?(?:aggregate\\s+|sustained\\s+|total\\s+|client\\s+|s3\\s+)?(?:throughput\\s+|bandwidth\\s+)?(?:for\\s+)?(${READ_WORD}|${WRITE_WORD})?`), (m) => {
       const v = Number(m[1]);
       if (m[2]) {
-        if (new RegExp(`^${readW}$`).test(m[2])) p.read = v;
+        if (is(WORDS.read, m[2])) p.read = v;
         else p.write = v;
         return;
       }
-      // "read" or "write" just before the number: "read throughput 20 GB/s" is handled above; here look back a little.
+      // "read" or "write" just before the number: look back a little.
       const back = before(m.index, 20);
-      if (new RegExp(`${writeW}\\W*$`).test(back)) p.write = v;
-      else if (new RegExp(`${readW}\\W*$`).test(back)) p.read = v;
+      if (new RegExp(`${WRITE_WORD}\\W*$`).test(back)) p.write = v;
+      else if (new RegExp(`${READ_WORD}\\W*$`).test(back)) p.read = v;
       else p.plainGbs = v;
     }],
   ]);
@@ -229,33 +390,49 @@ export function parsePrompt(input: string): ParsedPrompt {
   ]);
 
   // ── sites (before nodes, so "4 sites with 6 nodes" reads right) ──
-  const siteW = "(?:dcs?|data\\s*cent(?:er|re)s?|datacent(?:er|re)s?|sites?|locations?|regions?|zones?|azs?|availability\\s+zones?)";
   const setDc = (n: number) => {
     p.dcAsked = n;
     if (n >= 1 && n <= 4) p.dc = n as DcCount;
   };
   run([
-    [new RegExp(`\\b(\\d)\\s*(?:-\\s*)?(?:separate\\s+|different\\s+|geo(?:graphic)?\\s+)?${siteW}\\b`), (m) => setDc(Number(m[1]))],
-    [new RegExp(`\\b(?:single|a)\\s*-?\\s*${siteW}\\b`), () => setDc(1)],
-    [new RegExp(`\\b${siteW}\\s*(?:count)?\\s*(?:of|:|=)\\s*(\\d)\\b`), (m) => setDc(Number(m[1]))],
+    [new RegExp(`\\b(\\d)\\s*(?:-\\s*)?(?:separate\\s+|different\\s+|geo(?:graphic)?\\s+)?${SITE_WORD}\\b`), (m) => setDc(Number(m[1]))],
+    [new RegExp(`\\b(?:single|a)\\s*-?\\s*${SITE_WORD}\\b`), () => setDc(1)],
+    [new RegExp(`\\b${SITE_WORD}\\s*(?:count)?\\s*(?:of|:|=)\\s*(\\d)\\b`), (m) => setDc(Number(m[1]))],
+  ]);
+
+  // ── node-count limits: "at most 8 nodes", "at least 10 servers", "8 nodes or fewer" ──
+  run([
+    [new RegExp(`\\b(?:(${alt(WORDS.atMost)})|(${alt(WORDS.below)})|(${alt(WORDS.atLeast)})|(${alt(WORDS.above)}))\\s+${INT}\\s+${NODE_MODS}${NODE_WORD}\\b`), (m) => {
+      const n = Number(m[5]);
+      if (m[1]) p.maxNodes = n;
+      else if (m[2]) p.maxNodes = n - 1;
+      else if (m[3]) p.minNodes = n;
+      else p.minNodes = n + 1;
+      nodeHardware(m[6] ?? "", m.index);
+    }],
+    [new RegExp(`\\b${INT}\\s+${NODE_MODS}${NODE_WORD}\\s+(?:(at\\s+most|max(?:imum)?|or\\s+(?:fewer|less))|(at\\s+least|min(?:imum)?|or\\s+more))\\b`), (m) => {
+      if (m[3]) p.maxNodes = Number(m[1]);
+      else p.minNodes = Number(m[1]);
+      nodeHardware(m[2] ?? "", m.index);
+    }],
   ]);
 
   // ── node counts ──
-  const nodeW = "(?:nodes?|servers?|appliances?|machines?|boxes)";
-  const addMods = /\b(more|new|additional|extra|another)\b/;
-  const curMods = /\b(existing|current|old|today's)\b/;
+  const addMods = new RegExp(`\\b${alt(WORDS.more)}\\b`);
+  const curMods = new RegExp(`\\b${alt(WORDS.existing)}\\b`);
   run([
-    [new RegExp(`\\b${INT}\\s+((?:(?:[a-z][a-z'-]*|[124]u)\\s+){0,4}?)${nodeW}\\b`), (m) => {
+    [new RegExp(`\\b${INT}\\s+${NODE_MODS}${NODE_WORD}\\b`), (m) => {
       const mods = m[2] ?? "";
-      // "6 PB of nodes" etc. never get here (units were consumed); skip "per node" style phrases.
+      // Skip "per node" style phrases.
       if (/\b(per|each|a)\s*$/.test(mods)) return false;
-      const perSite = /^\s*(?:per|in\s+each|at\s+each|each|in\s+every|a)\s+(?:site|dc|data\s*cent\w+|datacent\w+|location|region)/.test(after(m.index, m[0].length, 30));
-      p.nodes.push({ at: m.index, v: { count: Number(m[1]), added: addMods.test(mods), existing: curMods.test(mods), perSite } });
-      // Hardware words inside "6 hdd 4u nodes" still count.
-      const mm = mods.match(/\b([124])u\b/);
-      if (mm) p.formFactors.push({ at: m.index, v: `${mm[1]}u` as FormFactor });
-      if (/\b(flash|nvme|ssd|all-flash)\b/.test(mods)) p.media.push({ at: m.index, v: "flash" });
-      else if (/\b(hdd|disk|sas|nl-sas|sata)\b/.test(mods)) p.media.push({ at: m.index, v: "hdd" });
+      const ahead = after(m.index, m[0].length, 30);
+      const back = before(m.index, 24);
+      const perSite = /^\s*(?:per|in\s+each|at\s+each|each|in\s+every|a)\s+(?:site|dc|data\s*cent\w+|datacent\w+|location|region)/.test(ahead);
+      // "add 3 nodes" adds them; "my 6-node cluster", "the existing 6 nodes" are today's.
+      const added = addMods.test(mods) || /\b(?:add|adding|added|plus|another)\s*$/.test(back);
+      const existing = curMods.test(mods) || /\b(?:my|our|the\s+existing|the\s+current|today's)\s*$/.test(back) || /^\s*(?:cluster|system|setup|deployment)\b/.test(ahead);
+      p.nodes.push({ at: m.index, v: { count: Number(m[1]), added, existing, perSite } });
+      nodeHardware(mods, m.index);
     }],
     [new RegExp(`\\b(?:node\\s+count|number\\s+of\\s+nodes|nodes)\\s*(?:of|:|=|is)\\s*${INT}\\b`), (m) => {
       p.nodes.push({ at: m.index, v: { count: Number(m[1]), added: false, existing: false, perSite: false } });
@@ -270,6 +447,11 @@ export function parsePrompt(input: string): ParsedPrompt {
   run([
     [/\b(?:rf|replication(?:\s+factor)?|replicas?|copies)\s*[:=]?\s*(\d)\s*\+\s*(\d)\b/, (m) => pushScheme(m.index, { kind: "rf2", c1: Number(m[1]), c2: Number(m[2]) })],
     [/\b(\d)\s*\+\s*(\d)\s*(?:replication|replicas|copies|rf)\b/, (m) => pushScheme(m.index, { kind: "rf2", c1: Number(m[1]), c2: Number(m[2]) })],
+    // "2 copies in each site", "2 replicas per DC": that many copies at every site.
+    [/\b(\d)\s*(?:x\s*)?(?:-?\s*way\s+)?(?:copies|replicas)\s+(?:(?:in|at|on)\s+)?(?:each|every|both|per)\b/, (m) => {
+      const n = Number(m[1]);
+      pushScheme(m.index, { kind: "rf2", c1: n, c2: n });
+    }],
     [/\b(?:ec|erasure[\s-]*cod(?:ing|ed|e)?)\s*(?:scheme\s*)?(?:of\s*)?[:=]?\s*(\d{1,2})\s*(?:\+|-|:|\/|and)\s*(\d{1,2})\b/, (m) => pushScheme(m.index, { kind: "ec", k: Number(m[1]), m: Number(m[2]) })],
     [/\b(\d{1,2})\s*\+\s*(\d{1,2})\s*(?:ec|erasure[\s-]*cod\w*)?/, (m) => {
       const k = Number(m[1]);
@@ -285,9 +467,9 @@ export function parsePrompt(input: string): ParsedPrompt {
     [/\btriple\s+(?:replication|replicas?|copies|mirror\w*)\b/, (m) => pushScheme(m.index, { kind: "rf", copies: 3 })],
     [/\bdouble\s+(?:replication|replicas?|copies|mirror\w*)\b/, (m) => pushScheme(m.index, { kind: "rf", copies: 2 })],
   ]);
-  if (/\b(erasure[\s-]*cod\w*|ec)\b/.test(work)) p.family = "ec";
-  else if (/\b(replication|replicated|replicas?|mirror\w*|copies)\b/.test(work)) p.family = "rf";
-  work = work.replace(/\b(erasure[\s-]*cod\w*|ec|replication|replicated|replicas?|mirror\w*|copies|distributed|protection|policy|scheme)\b/g, (w) => " ".repeat(w.length));
+  if (new RegExp(`\\b${alt(WORDS.ec)}\\b`).test(work)) p.family = "ec";
+  else if (new RegExp(`\\b${alt(WORDS.rf)}\\b`).test(work)) p.family = "rf";
+  work = work.replace(new RegExp(`\\b(?:${alt(WORDS.ec)}|${alt(WORDS.rf)}|distributed|protection|policy|scheme)\\b`, "g"), (w) => " ".repeat(w.length));
 
   // ── capacities ──
   run([
@@ -306,22 +488,28 @@ export function parsePrompt(input: string): ParsedPrompt {
 
   // ── hardware words ──
   run([
-    [/\b(all[\s-]?flash|flash|nvme|ssds?|qlc|tlc)\b/, (m) => void p.media.push({ at: m.index, v: "flash" })],
-    [/\b(hdds?|hard\s*(?:disk|drive)s?|spinning(?:\s+(?:disk|drive)s?)?|spinners|nl-?sas|sata|disk[\s-]based)\b/, (m) => void p.media.push({ at: m.index, v: "hdd" })],
-    [/\b([124])\s*-?\s*(?:u|ru|rack\s*units?)\b/, (m) => void p.formFactors.push({ at: m.index, v: `${m[1]}u` as FormFactor })],
-    [/\b(?:s3\s+(?:over\s+)?)?(rdma|roce(?:\s*v2)?|infiniband)\b/, () => void (p.transport = "rdma")],
-    [/\b(?:s3\s+(?:over\s+)?)?tcp(?:\/ip)?\b/, () => void (p.transport = p.transport ?? "tcp")],
+    [new RegExp(`\\b${alt(WORDS.flash)}\\b`), (m) => void p.media.push({ at: m.index, v: "flash" })],
+    [new RegExp(`\\b${alt(WORDS.hdd)}\\b`), (m) => void p.media.push({ at: m.index, v: "hdd" })],
+    [new RegExp(`\\b${FF_RE}`), (m) => void p.formFactors.push({ at: m.index, v: `${m[1]}u` as FormFactor })],
+    [new RegExp(`\\b(?:s3\\s+(?:over\\s+)?)?${alt(WORDS.rdma)}\\b`), () => void (p.transport = "rdma")],
+    [new RegExp(`\\b(?:s3\\s+(?:over\\s+)?)?${alt(WORDS.tcp)}\\b`), () => void (p.transport = p.transport ?? "tcp")],
     [/\b(\d+)\s*%\s*(?:of\s+)?(?:more\s+)?(?:headroom|growth|buffer|extra|margin|spare|reserve|on\s+top|overhead|safety)/, (m) => void (p.headroom = Number(m[1]) / 100)],
     [/\b(?:headroom|growth|buffer|margin|reserve)\s*(?:of)?\s*(\d+)\s*%/, (m) => void (p.headroom = Number(m[1]) / 100)],
     [/\+\s*(\d+)\s*%/, (m) => void (p.headroom = Number(m[1]) / 100)],
   ]);
+  // What was ruled out decides what's left: "no flash" is HDD, "no RDMA" is TCP, "no replication" is EC.
+  if (!p.media.length && p.not.media) p.media.push({ at: -1, v: p.not.media === "flash" ? "hdd" : "flash" });
+  p.media = p.media.filter((t) => t.v !== p.not.media);
+  if (p.not.transport && (!p.transport || p.transport === p.not.transport)) p.transport = p.not.transport === "rdma" ? "tcp" : "rdma";
+  if (p.not.family && !p.family) p.family = p.not.family === "ec" ? "rf" : "ec";
+  p.formFactors = p.formFactors.filter((t) => !p.not.ff.includes(t.v));
 
   // ── intent ──
-  const addRe = /\b(add|adding|added|expand|expanding|expansion|extend|extending|grow|growing|scale[\s-]?out|scaling[\s-]?out|upgrade|upgrading)\b|\b(?:more|additional|extra|new)\s+(?:\w+\s+){0,2}nodes?\b/;
+  const addRe = new RegExp(`\\b${alt(WORDS.add)}\\b|\\b(?:more|additional|extra|new)\\s+(?:\\w+\\s+){0,2}nodes?\\b`);
   const am = addRe.exec(text);
   p.addAt = am ? am.index : -1;
   p.existing = /\b(?:our|my)\s+(?:[\w-]+\s+){0,3}(?:cluster|system|setup|install\w*)\b|\b(existing|current(?:ly)?|already\s+(?:have|run|own|got)|today|in\s+production|our\s+cluster|my\s+cluster|we\s+(?:have|run|own|got)|i\s+(?:have|run|own|got)|have\s+got)\b/.test(text);
-  p.wantsSpecs = /\b(specs?|specifications?|cpus?|processors?|memory|ram|cores?|nics?|networking|power\s+suppl\w*|psus?|datasheet|data\s+sheet|tell\s+me\s+about|hardware\s+guide|bandwidth|boot\s+drives?|metadata\s+drives?)\b/.test(text);
+  p.wantsSpecs = /\b(specs?|specifications?|cpus?|processors?|memory|ram|cores?|nics?|networking|power\s+suppl\w*|psus?|datasheet|data\s+sheet|tell\s+me\s+about|hardware\s+guide|bandwidth|boot\s+drives?|metadata\s+drives?|look\s+like)\b/.test(text);
   work = work.replace(addRe, (w) => " ".repeat(w.length));
 
   p.unused = [...new Set((work.match(/[a-z][a-z'-]{2,}/g) ?? []).filter((w) => !STOP.has(w)))].slice(0, 6);
@@ -341,15 +529,42 @@ const STOP = new Set(
   thanks thank help can't cannot don't let's let what's how's site sites dc dcs center centers centre centres data datacenter
   datacenters setup set config configuration customer client project system deployment deploy environment usable writable
   throughput performance speed read write reads writes reach reaching running runs run another change changing move switch
-  convert existing current currently our needs specs spec specification specifications details has with into look looks like node nodes today currently`.split(/\s+/)
+  convert existing current currently our needs specs spec specification specifications details has with into look looks like node
+  nodes today currently fewer less more instead rather prefer preferred maybe about want wanted`.split(/\s+/)
 );
 
 // ── answers ──────────────────────────────────────────────────────────────────
 
+/** What a chip changes when it's clicked. */
+export type ChipField = "dc" | "prot" | "media" | "ff" | "tr" | "ds";
+
 export interface Chip {
   label: string;
-  /** "assumed": filled in because the prompt didn't say. */
-  kind: "read" | "assumed";
+  /** "assumed": filled in because the prompt didn't say. "set": changed with the chip's menu. */
+  kind: "read" | "assumed" | "set";
+  field?: ChipField;
+}
+
+/** Corrections made with the chips' menus; they win over what the prompt says. Kept in the page link. */
+export interface SmartOverrides {
+  dc?: DcCount;
+  /** "any", or a scheme key such as "ec:4+2", "rf:3", "rf2:2+1" (see protKey). */
+  prot?: string;
+  media?: DriveMedia | "any";
+  ff?: FormFactor | "any";
+  tr?: PerfTransport;
+  /** Drive size in TB; 0 = any. */
+  ds?: number;
+}
+
+/** The values the answer used, for the chips' menus. */
+export interface SmartCurrent {
+  dc: DcCount;
+  prot: string;
+  media: DriveMedia | "any";
+  ff: FormFactor | "any";
+  tr: PerfTransport;
+  ds: number;
 }
 
 export type SmartAnswer =
@@ -387,6 +602,7 @@ export interface SmartResult {
   notes: string[];
   unused: string[];
   answer: SmartAnswer;
+  current: SmartCurrent;
 }
 
 const fmtCap = (c: Capacity) => `${c.value.toLocaleString("en-US")} ${c.unit}`;
@@ -397,6 +613,103 @@ export function schemeLabel(s: SchemeChoice): string {
   if (s.kind === "rf") return `RF${s.copies}`;
   return `RF ${s.c1}+${s.c2}`;
 }
+
+/** "ec:4+2", "rf:3", "rf2:2+1", or "any" with no scheme. */
+export function protKey(s?: SchemeChoice): string {
+  if (!s) return "any";
+  if (s.kind === "ec") return `ec:${s.k}+${s.m}`;
+  if (s.kind === "rf") return `rf:${s.copies}`;
+  return `rf2:${s.c1}+${s.c2}`;
+}
+
+export function parseProtKey(key: string): SchemeChoice | undefined {
+  const m = /^(ec|rf|rf2):(\d{1,2})(?:\+(\d{1,2}))?$/.exec(key);
+  if (!m) return undefined;
+  const a = Number(m[2]);
+  const b = Number(m[3]);
+  if (m[1] === "rf") return { kind: "rf", copies: a };
+  if (!m[3]) return undefined;
+  return m[1] === "ec" ? { kind: "ec", k: a, m: b } : { kind: "rf2", c1: a, c2: b };
+}
+
+/** The choices a chip's menu offers, given what the answer used. */
+export function chipChoices(field: ChipField, r: SmartResult): { value: string; label: string }[] {
+  const cur = r.current;
+  const kind = r.answer.kind;
+  const any = kind !== "fixed" && kind !== "expand";
+  switch (field) {
+    case "dc":
+      return ([1, 2, 3, 4] as const).map((n) => ({ value: String(n), label: SITE(n) }));
+    case "prot": {
+      const ec: SchemeChoice[] =
+        cur.dc === 3 ? EC_DISTRIBUTED_PRESETS.map((e) => ({ kind: "ec", k: e.k, m: e.m }))
+        : cur.dc === 4 ? EC_DISTRIBUTED_4DC_PRESETS.map((e) => ({ kind: "ec", k: e.k, m: e.m }))
+        : [[4, 2], [5, 2], [6, 3], [8, 2], [8, 3], [8, 4], [10, 4], [12, 4]].map(([k, m]) => ({ kind: "ec", k, m }));
+      const rf: SchemeChoice[] =
+        cur.dc === 1 ? [{ kind: "rf", copies: 2 }, { kind: "rf", copies: 3 }]
+        : cur.dc === 2 ? [{ kind: "rf2", c1: 1, c2: 1 }, { kind: "rf2", c1: 2, c2: 1 }, { kind: "rf2", c1: 2, c2: 2 }]
+        : [];
+      const list = [...ec, ...rf].map((s) => ({ value: protKey(s), label: schemeLabel(s) }));
+      const now = parseProtKey(cur.prot);
+      if (now && !list.some((c) => c.value === cur.prot)) list.unshift({ value: cur.prot, label: schemeLabel(now) });
+      return [{ value: "any", label: kind === "expand" ? "Usual for the size" : "Best fit" }, ...list];
+    }
+    case "media":
+      return [
+        ...(kind === "throughput" ? [{ value: "any", label: "HDD or flash" }] : []),
+        { value: "hdd", label: "HDD" },
+        { value: "flash", label: "Flash" },
+      ];
+    case "ff": {
+      const ffs = [...new Set(HARDWARE_MODELS.filter((m) => cur.media === "any" || m.media === cur.media).map((m) => m.formFactor))];
+      return [{ value: "any", label: "Any chassis" }, ...ffs.map((f) => ({ value: f, label: f.toUpperCase() }))];
+    }
+    case "tr":
+      return [
+        { value: "tcp", label: "S3 over TCP" },
+        { value: "rdma", label: "S3 over RDMA" },
+      ];
+    case "ds": {
+      const sizes = [
+        ...new Set(
+          HARDWARE_MODELS.filter((m) => (cur.media === "any" || m.media === cur.media) && (cur.ff === "any" || m.formFactor === cur.ff)).flatMap((m) => m.sizeOptions)
+        ),
+      ].sort((a, b) => a - b);
+      return [...(any ? [{ value: "0", label: "Any drive size" }] : []), ...sizes.map((n) => ({ value: String(n), label: `${n} TB drives` }))];
+    }
+  }
+}
+
+/** Whether the answer's value for a field still works with the others (EC 4+2 doesn't after moving to 3 sites). */
+export function stillValid(field: ChipField, r: SmartResult): boolean {
+  const cur = r.current;
+  if (field === "prot") {
+    const s = parseProtKey(cur.prot);
+    return !s || !schemeProblem(s, cur.dc);
+  }
+  if (field === "ff" || field === "ds") return chipChoices(field, r).some((c) => c.value === String(cur[field]));
+  return true;
+}
+
+/** Parses chip edits from the page link, dropping anything that isn't a valid value. */
+export function overridesFromParams(get: (k: string) => string | null | undefined): SmartOverrides {
+  const o: SmartOverrides = {};
+  const dc = Number(get("dc"));
+  if ([1, 2, 3, 4].includes(dc)) o.dc = dc as DcCount;
+  const prot = get("prot");
+  if (prot && (prot === "any" || parseProtKey(prot))) o.prot = prot;
+  const media = get("media");
+  if (media === "hdd" || media === "flash" || media === "any") o.media = media;
+  const ff = get("ff");
+  if (ff === "1u" || ff === "2u" || ff === "4u" || ff === "any") o.ff = ff;
+  const tr = get("tr");
+  if (tr === "tcp" || tr === "rdma") o.tr = tr;
+  const ds = get("ds");
+  if (ds && /^\d+(\.\d+)?$/.test(ds) && Number(ds) <= 100) o.ds = Number(ds);
+  return o;
+}
+
+export const OVERRIDE_KEYS: ChipField[] = ["dc", "prot", "media", "ff", "tr", "ds"];
 
 /** The catalog model that fits what was said, if exactly one does. */
 function matchModels(media?: DriveMedia, ff?: FormFactor, drives?: number, size?: number): HardwareModel[] {
@@ -421,7 +734,6 @@ function schemeProblem(s: SchemeChoice, dc: DcCount): string | null {
   }
   if (dc > 2) return `Replication spans 1 or 2 sites. Across ${dc} sites HyperStore uses distributed erasure coding (${dc === 3 ? "5+4 or 7+5" : "8+4 or 7+5"}).`;
   if (s.kind === "rf" && (s.copies < 1 || s.copies > 6)) return `RF${s.copies} isn't supported; replication uses 1 to 6 copies.`;
-  if (s.kind === "rf2" && dc === 1) return null;
   return null;
 }
 
@@ -457,15 +769,46 @@ export const SMART_EXAMPLES = [
   "500 TB with RF3 and 20% headroom on 1U HDD nodes",
 ];
 
-export function smartSize(input: string, mode: PerfMode): SmartResult | null {
+const lcm = (a: number, b: number) => (a * b) / gcd(a, b);
+
+export function smartSize(input: string, mode: PerfMode, overrides: SmartOverrides = {}): SmartResult | null {
   if (!input.trim()) return null;
   const p = parsePrompt(input);
+  const ov = overrides;
   const chips: Chip[] = [];
   const notes: string[] = [];
-  const read = (label: string) => chips.push({ label, kind: "read" });
-  const assume = (label: string) => chips.push({ label, kind: "assumed" });
-  const done = (answer: SmartAnswer): SmartResult => ({ chips, notes, unused: p.unused, answer });
-  const clarify = (message: string, examples: string[]) => done({ kind: "clarify", message, examples });
+  const chip = (label: string, kind: "read" | "assumed", field?: ChipField) =>
+    chips.push({ label, kind: field && ov[field] !== undefined ? "set" : kind, field });
+  const read = (label: string, field?: ChipField) => chip(label, "read", field);
+  const assume = (label: string, field?: ChipField) => chip(label, "assumed", field);
+
+  // ── chip edits win over the prompt ──
+  if (ov.dc) {
+    p.dc = ov.dc;
+    p.dcAsked = ov.dc;
+  }
+  if (ov.prot) {
+    const keep = p.schemes.filter((s) => s.v.change);
+    const s = parseProtKey(ov.prot);
+    p.schemes = s ? [{ at: -1, v: { ...s, change: false } }, ...keep] : keep;
+    if (!s) p.family = undefined;
+  }
+  if (ov.media) p.media = ov.media === "any" ? [] : [{ at: -1, v: ov.media }];
+  if (ov.ff) {
+    p.formFactors = ov.ff === "any" ? [] : [{ at: -1, v: ov.ff }];
+    p.not.ff = [];
+  }
+  if (ov.tr) p.transport = ov.tr;
+  if (ov.ds !== undefined) {
+    const sized = p.layouts.filter((l) => l.v.size);
+    if (!ov.ds) for (const l of sized) l.v = { ...l.v, size: undefined };
+    else if (sized.length) for (const l of sized) l.v = { ...l.v, size: ov.ds, unit: "TB" };
+    else p.layouts.push({ at: -1, v: { size: ov.ds, unit: "TB" } });
+    p.layouts = p.layouts.filter((l) => l.v.size || l.v.drives);
+  }
+
+  if (p.fixes.length)
+    notes.push(`Read ${p.fixes.map((f) => `“${f.from}” as “${f.to}”`).join(", ")}.`);
 
   // "12 nodes per site" counts every site.
   for (const n of p.nodes) if (n.v.perSite && p.dc) n.v.count *= p.dc;
@@ -473,24 +816,46 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
   // Shared bits.
   const scheme = p.schemes.find((s) => !s.v.change)?.v ?? p.schemes[0]?.v;
   const newScheme = p.schemes.find((s) => s.v.change && s.v !== scheme)?.v;
-  if (p.dcAsked && !p.dc) return clarify(`HyperStore clusters span 1 to 4 sites; ${p.dcAsked} sites isn't an option.`, [EXAMPLES.capacity]);
   let dc: DcCount = p.dc ?? 1;
   if (!p.dc && scheme?.kind === "rf2") dc = 2;
-  const dcChip = () => (p.dc ? read(SITE(dc)) : scheme?.kind === "rf2" ? read(`${SITE(2)} (from RF ${scheme.c1}+${scheme.c2})`) : assume("1 site"));
+  const current: SmartCurrent = { dc, prot: protKey(scheme), media: "any", ff: p.formFactors[0]?.v ?? "any", tr: p.transport ?? "tcp", ds: 0 };
+  const done = (answer: SmartAnswer): SmartResult => ({ chips, notes, unused: p.unused, answer, current: { ...current } });
+  const clarify = (message: string, examples: string[]) => done({ kind: "clarify", message, examples });
+  if (p.dcAsked && !p.dc) return clarify(`HyperStore clusters span 1 to 4 sites; ${p.dcAsked} sites isn't an option.`, [EXAMPLES.capacity]);
+
+  const dcChip = () =>
+    p.dc ? read(SITE(dc), "dc") : scheme?.kind === "rf2" ? read(`${SITE(2)} (from RF ${scheme.c1}+${scheme.c2})`, "dc") : assume("1 site", "dc");
   const family: PolicyFamily = scheme ? (scheme.kind === "ec" ? "ec" : "rf") : p.family ?? "any";
   const fam = DC_POLICIES[dc].some((x) => !isEcPolicy(x)) ? family : family === "rf" ? "rf" : "ec";
-  const schemeChip = () => {
-    if (scheme) read(schemeLabel(scheme));
-    else if (p.family) read(p.family === "ec" ? "Erasure coding" : "Replication");
+  const notFamily = p.not.family && !scheme ? ` (no ${p.not.family === "ec" ? "erasure coding" : "replication"})` : "";
+  const schemeChip = (assumeAny = true) => {
+    if (scheme) read(schemeLabel(scheme), "prot");
+    else if (p.family) read((p.family === "ec" ? "Erasure coding" : "Replication") + notFamily, "prot");
+    else if (assumeAny) assume("Best-fit protection", "prot");
   };
+  const mediaLabel = (m: DriveMedia) => (m === "flash" ? "Flash" : "HDD") + (p.not.media && p.not.media !== m ? ` (no ${p.not.media === "flash" ? "flash" : "HDD"})` : "");
   const media = p.media[0]?.v;
   const ff = p.formFactors[0]?.v;
+  const ffChip = () => {
+    if (ff) read(ff.toUpperCase(), "ff");
+    else if (p.not.ff.length) read(`Not ${p.not.ff.map((f) => f.toUpperCase()).join(" or ")}`, "ff");
+    else assume("Any chassis", "ff");
+  };
+  const boundsChips = () => {
+    if (p.minNodes) read(`At least ${p.minNodes} nodes`);
+    if (p.maxNodes) read(`At most ${p.maxNodes} nodes`);
+  };
+  /** Keeps what the node limits and "not 4U" allow. */
+  const allowed = (o: PlanOption) =>
+    !p.not.ff.includes(o.model.formFactor) && (!p.maxNodes || o.input.nodes <= p.maxNodes) && (!p.minNodes || o.input.nodes >= p.minNodes);
   const headroom = p.headroom ?? 0;
   if (scheme) {
     const problem = schemeProblem(scheme, dc);
     if (problem) return (schemeChip(), dcChip(), clarify(problem, [EXAMPLES.capacity]));
   }
   if (family === "rf" && dc > 2) return (dcChip(), clarify(schemeProblem({ kind: "rf", copies: 3 }, dc)!, [EXAMPLES.capacity]));
+  if (p.minNodes && p.maxNodes && p.minNodes > p.maxNodes)
+    return (boundsChips(), clarify(`At least ${p.minNodes} and at most ${p.maxNodes} nodes can't both hold. Check the node limits.`, [EXAMPLES.capacity]));
 
   // ── throughput ──
   if (p.read || p.write || p.plainGbs) {
@@ -508,13 +873,17 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
     if (cap) read(`at least ${fmtCap(cap)} usable`);
     dcChip();
     schemeChip();
-    if (media) read(media === "flash" ? "Flash" : "HDD");
-    else assume("HDD or flash");
-    if (ff) read(ff.toUpperCase());
+    if (media) read(mediaLabel(media), "media");
+    else assume("HDD or flash", "media");
+    ffChip();
+    boundsChips();
     const transport = p.transport ?? "tcp";
-    if (p.transport) read(transport === "rdma" ? "S3 over RDMA" : "S3 over TCP");
-    else assume("S3 over TCP");
+    const trLabel = transport === "rdma" ? "S3 over RDMA" : "S3 over TCP";
+    if (p.transport) read(trLabel + (p.not.transport && p.not.transport !== transport ? ` (no ${p.not.transport.toUpperCase()})` : ""), "tr");
+    else assume(trLabel, "tr");
     const size = p.layouts.find((l) => l.v.size)?.v.size ?? 0;
+    if (size) read(`${size} TB drives`, "ds");
+    else assume("Any drive size", "ds");
     const query: ThroughputQuery = {
       read: Math.round(readNeed * (1 + headroom) * 100) / 100,
       write: Math.round(writeNeed * (1 + headroom) * 100) / 100,
@@ -529,7 +898,8 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
       scheme,
       transport,
     };
-    const all = throughputOptions(query, mode);
+    Object.assign(current, { media: query.media, ff: query.formFactor, tr: transport, ds: size });
+    const all = throughputOptions(query, mode).filter(allowed);
     return done({
       kind: "throughput",
       query,
@@ -541,29 +911,31 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
   }
 
   // ── expansion ──
-  // Today's cluster comes first and the new nodes after the add word ("…, add 3 nodes"), unless the
-  // counts say otherwise ("3 more nodes", "the existing 6 nodes").
+  // Today's cluster and the new nodes are told apart by the words around each count ("add 3 nodes",
+  // "3 more nodes", "my 6-node cluster"), then by order: today's first, the new ones after the add word.
   const addNodes =
-    p.nodes.find((n) => n.v.added) ?? (p.addAt >= 0 ? p.nodes.find((n, i) => i > 0 && n.at > p.addAt && !n.v.existing) : undefined);
+    p.nodes.find((n) => n.v.added) ??
+    (p.addAt >= 0 ? p.nodes.find((n, i) => i > 0 && n.at > p.addAt && !n.v.existing && !p.nodes.slice(0, i).some((o) => o.v.added)) : undefined);
   const curNodes = p.nodes.find((n) => n !== addNodes && !n.v.added);
-  const addWords = [...normalize(input).matchAll(/\b(add|adding|expand|expanding|extend|extending|grow|growing|upgrade|upgrading|scale[\s-]?out|with|plus|and)\b/g)].map((m) => m.index!);
-  const boundary = addNodes
-    ? Math.max(...addWords.filter((i) => i > (curNodes?.at ?? -1) && i < addNodes.at), addNodes.at - 1)
-    : p.addAt > (curNodes?.at ?? -1)
-      ? p.addAt
-      : addWords.find((i) => i > (curNodes?.at ?? -1) && /\b(add|adding|grow|growing|expand|expanding|extend|extending)\b/.test(normalize(input).slice(i, i + 10))) ?? Infinity;
-  const before = (at: number) => at < boundary;
   const wantsExpand = (p.addAt >= 0 || !!addNodes) && !!curNodes && (!!addNodes || p.capacities.length > 0 || p.existing);
-  if (wantsExpand) {
-    const curLayouts = p.layouts.filter((l) => before(l.at)).map((l) => l.v);
-    const addLayouts = p.layouts.filter((l) => !before(l.at)).map((l) => l.v);
-    const curMedia = p.media.find((t) => before(t.at))?.v;
-    const curFf = p.formFactors.find((t) => before(t.at))?.v;
-    const addFf = p.formFactors.find((t) => !before(t.at))?.v;
-    const addMedia = p.media.find((t) => !before(t.at))?.v;
-    if (!curNodes) {
-      return clarify("To plan an expansion, say what the cluster has today: the node count, drives per node and drive size.", [EXAMPLES.expand]);
+  if (wantsExpand && curNodes) {
+    // Each detail belongs to the node count it follows; details before both go with the first.
+    let isCur: (at: number) => boolean;
+    if (addNodes) {
+      const counts = [curNodes, addNodes].sort((a, b) => a.at - b.at);
+      isCur = (at) => (at < 0 ? true : ([...counts].reverse().find((n) => n.at <= at) ?? counts[0]) === curNodes);
+    } else {
+      const norm = normalize(input);
+      const addWords = [...norm.matchAll(/\b(add|adding|expand|expanding|extend|extending|grow|growing|upgrade|upgrading|scale[\s-]?out)\b/g)].map((m) => m.index!);
+      const boundary = addWords.find((i) => i > curNodes.at) ?? Infinity;
+      isCur = (at) => at < boundary;
     }
+    const curLayouts = p.layouts.filter((l) => isCur(l.at)).map((l) => l.v);
+    const addLayouts = p.layouts.filter((l) => !isCur(l.at)).map((l) => l.v);
+    const curMedia = p.media.find((t) => isCur(t.at))?.v;
+    const curFf = p.formFactors.find((t) => isCur(t.at))?.v;
+    const addFf = p.formFactors.find((t) => !isCur(t.at))?.v;
+    const addMedia = p.media.find((t) => !isCur(t.at))?.v;
     const curModel = matchModels(curMedia, curFf, curLayouts.find((l) => l.drives)?.drives);
     const cDrives = curLayouts.find((l) => l.drives)?.drives ?? (curFf && curModel.length ? Math.max(...curModel[0].driveCounts) : 0);
     const cSize = curLayouts.find((l) => l.size)?.size ?? 0;
@@ -588,8 +960,8 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
         : perSite >= 6 ? { kind: "ec", k: 4, m: 2 }
         : dc === 2 ? { kind: "rf2", c1: 2, c2: 1 }
         : { kind: "rf", copies: 3 };
-      assume(`${schemeLabel(curScheme)} today`);
-    } else read(`${schemeLabel(curScheme)} today`);
+      assume(`${schemeLabel(curScheme)} today`, "prot");
+    } else read(`${schemeLabel(curScheme)} today`, "prot");
     const policy = policyFor(curScheme, dc);
     const plan: ExpansionPlan = {
       cNodes: curNodes.v.count,
@@ -659,7 +1031,7 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
         plan.aNodes = 0;
       } else {
         const chassis = matchModels(undefined, addFf, plan.aDrives, plan.aSize)[0]?.nodesPerChassis ?? 1;
-        const step = (dc * chassis) / gcd(dc, chassis);
+        const step = lcm(dc, chassis);
         let a = step;
         while ((plan.cNodes + a) % dc !== 0) a += step;
         for (; a <= MAX_NODES; a += step) {
@@ -676,6 +1048,7 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
         "We have 9 nodes with 24 x 20TB and EC 4+2, grow to 5 PB",
       ]);
     }
+    current.prot = scheme && scheme !== newScheme ? protKey(scheme) : "any";
     const x = computeExpansion(plan);
     return done({
       kind: "expand",
@@ -715,14 +1088,14 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
       const m = model ?? matchModels(media, ff, drives)[0];
       size = m ? (m.media === "flash" ? 15.36 : 20) : 20;
       if (lay.drives) read(`${drives} drives per node`);
-      assume(`${size} TB drives`);
-    } else if (lay.drives) read(`${drives} × ${size} ${lay.unit}`);
-    else read(`${size} ${lay.unit} drives`);
+      assume(`${size} TB drives`, "ds");
+    } else if (lay.drives) read(`${drives} × ${size} ${lay.unit}`, "ds");
+    else read(`${size} ${lay.unit} drives`, "ds");
     dcChip();
     const perfMedia = media ?? model?.media ?? mediaForDriveSize(size, lay.unit);
+    Object.assign(current, { media: perfMedia, ff: model?.formFactor ?? "any", ds: size });
     const prots = scheme ? protectionsFor(dc, fam, scheme) : protectionsFor(dc, fam);
-    if (scheme) read(schemeLabel(scheme));
-    else if (p.family) read(p.family === "ec" ? "Erasure coding" : "Replication");
+    schemeChip();
     const opts: FixedOption[] = [];
     for (const pr of prots) {
       const input: CalculatorInput = { nodes, drivesPerNode: drives, driveSize: size, driveSizeUnit: lay.unit, ...pr.input };
@@ -770,10 +1143,12 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
     schemeChip();
     const layout = p.layouts.find((l) => l.v.size)?.v;
     const mediaPick = media ?? (layout?.size ? mediaForDriveSize(layout.size, layout.unit) : undefined);
-    if (mediaPick) read(mediaPick === "flash" ? "Flash" : "HDD");
-    else assume("HDD");
-    if (ff) read(ff.toUpperCase());
-    if (layout?.size) read(`${layout.size} TB drives`);
+    if (mediaPick) read(mediaLabel(mediaPick), "media");
+    else assume("HDD", "media");
+    ffChip();
+    if (layout?.size) read(`${layout.size} TB drives`, "ds");
+    else assume("Any drive size", "ds");
+    boundsChips();
     const query: PlannerQuery = {
       target: Math.round((need / targetBytes(1, cap.unit)) * 1000) / 1000,
       unit: cap.unit,
@@ -784,21 +1159,31 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
       family: fam,
       scheme,
     };
+    // The chassis asked for, even when it doesn't come in this media, so a chip edit can see the clash.
+    Object.assign(current, { media: query.media, ff: ff ?? "any", ds: query.driveSize });
     if (ff && query.formFactor === "any") notes.push(`There is no ${(mediaPick ?? "hdd") === "flash" ? "flash" : "HDD"} ${ff.toUpperCase()} node, so every chassis was considered.`);
-    let all = planOptions(query);
+    const refit = <T extends PlanOption>(o: T, nodes: number): T => {
+      const input = { ...o.input, nodes };
+      const result = calculate(input);
+      return { ...o, input, result, overshoot: result.netUsableBytes / need - 1 };
+    };
+    const fits = (o: PlanOption) => o.result.warnings.length === 0 && o.result.netUsableBytes >= need;
+    let all = planOptions(query).filter((o) => !p.not.ff.includes(o.model.formFactor));
     let fixedNodes: number | undefined;
     if (p.nodes[0]) {
       fixedNodes = p.nodes[0].v.count;
       read(`${fixedNodes} nodes`);
+      all = all.filter((o) => o.input.nodes <= fixedNodes!).map((o) => refit(o, fixedNodes!)).filter(fits);
+    } else if (p.minNodes) {
+      // Smaller clusters are grown to the floor (in whole chassis and equal sites); larger ones stay as they are.
       all = all
-        .filter((o) => o.input.nodes <= fixedNodes!)
         .map((o) => {
-          const input = { ...o.input, nodes: fixedNodes! };
-          const result = calculate(input);
-          return { ...o, input, result, overshoot: result.netUsableBytes / need - 1 };
+          if (o.input.nodes >= p.minNodes!) return o;
+          const step = lcm(dc, o.model.nodesPerChassis);
+          return refit(o, Math.ceil(p.minNodes! / step) * step);
         })
-        .filter((o) => o.result.warnings.length === 0 && o.result.netUsableBytes >= need);
-    }
+        .filter((o) => fits(o) && allowed(o));
+    } else all = all.filter(allowed);
     const best = highlights(all);
     return done({
       kind: "capacity",
@@ -812,7 +1197,9 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
         ? undefined
         : fixedNodes
           ? `No catalog layout reaches ${fmtCap(cap)} with ${fixedNodes} nodes${scheme ? ` on ${schemeLabel(scheme)}` : ""}. Try more nodes, bigger drives or another protection.`
-          : `Nothing in the catalog reaches that within ${MAX_NODES} nodes with these limits.`,
+          : p.maxNodes
+            ? `Nothing in the catalog reaches ${fmtCap(cap)} within ${p.maxNodes} nodes with these limits. Try more nodes, bigger drives or another protection.`
+            : `Nothing in the catalog reaches that within ${MAX_NODES} nodes with these limits.`,
     });
   }
 
@@ -820,7 +1207,7 @@ export function smartSize(input: string, mode: PerfMode): SmartResult | null {
   if (media || ff || p.wantsSpecs) {
     const lay = p.layouts[0]?.v;
     const models = matchModels(media, ff, lay?.drives, lay?.size);
-    if (media) read(media === "flash" ? "Flash" : "HDD");
+    if (media) read(mediaLabel(media));
     if (ff) read(ff.toUpperCase());
     if (models.length) return done({ kind: "hardware", models, nodes: nodeTok?.v.count, size: lay?.size, drives: lay?.drives });
     return clarify("There's no catalog node like that. HDD comes in 1U, 2U and 4U, flash in 1U and 2U.", [EXAMPLES.hardware]);

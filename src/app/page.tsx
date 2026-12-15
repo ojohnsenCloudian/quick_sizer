@@ -23,7 +23,7 @@ const VERBS = [
   {
     label: "Describe",
     href: "/smart",
-    desc: "what I need in plain English, like “1 PB with EC 4+2 in 1 DC”, and let the Smart Sizer work out the cluster. No AI, nothing sent anywhere.",
+    desc: "what I need in plain English, like “1 PB with EC 4+2 in 1 DC”, and let the Smart Sizer work out the cluster.",
     cta: "Open the Smart Sizer",
   },
   {
