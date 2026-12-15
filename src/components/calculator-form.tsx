@@ -1181,7 +1181,7 @@ export function CalculatorForm({
   return (
     <div className="flex flex-col gap-6">
       {chrome}
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">Protection</span>

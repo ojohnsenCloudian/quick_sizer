@@ -8,7 +8,7 @@
  *
  * Bump VERSION when this file's caching rules change; old caches are removed on activate.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC_CACHE = `qs-static-${VERSION}`;
 const PAGE_CACHE = `qs-pages-${VERSION}`;
 const ASSET_CACHE = `qs-assets-${VERSION}`;
@@ -16,7 +16,7 @@ const CACHES = [STATIC_CACHE, PAGE_CACHE, ASSET_CACHE];
 
 const OFFLINE_URL = "/offline";
 // Loaded on install so every calculator opens offline, even ones not visited yet.
-const CORE_PAGES = ["/", "/new", "/expansion", "/throughput", "/hardwarespec", "/help"];
+const CORE_PAGES = ["/", "/new", "/smart", "/expansion", "/throughput", "/hardwarespec", "/help"];
 const CORE_ASSETS = [
   "/cloudian-logo-nav.png",
   "/cloudian-logo-nav-dark.png",

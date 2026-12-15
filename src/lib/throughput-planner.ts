@@ -9,13 +9,14 @@ import {
   familiesFor,
   gcd,
   sortOptions,
-  protections,
+  protectionsFor,
   targetBytes,
   MAX_NODES,
   SPARE_NODES_PER_DC,
   TARGET_UNITS,
   type PlanOption,
   type PolicyFamily,
+  type SchemeChoice,
   type TargetUnit,
 } from "./planner";
 
@@ -38,6 +39,8 @@ export interface ThroughputQuery {
   family: PolicyFamily;
   /** S3 transport to size for; HDD over RDMA is derived from the flash uplift. */
   transport: PerfTransport;
+  /** Only this protection (from the Smart Sizer); not part of the planner's URL. */
+  scheme?: SchemeChoice;
 }
 
 export const DEFAULT_TP_QUERY: ThroughputQuery = {
@@ -89,7 +92,7 @@ export function throughputOptions(q: ThroughputQuery, mode: PerfMode): Throughpu
   const needRead = Math.max(0, q.read) * (1 + q.headroom);
   const needWrite = Math.max(0, q.write) * (1 + q.headroom);
   const needCap = targetBytes(q.capacity, q.capUnit);
-  const prots = protections(q.dc, q.family);
+  const prots = protectionsFor(q.dc, q.family, q.scheme);
   const out: ThroughputOption[] = [];
 
   for (const model of modelsFor(q)) {

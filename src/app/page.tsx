@@ -21,6 +21,12 @@ const VERBS = [
     cta: "Start a new sizing",
   },
   {
+    label: "Describe",
+    href: "/smart",
+    desc: "what I need in plain English, like “1 PB with EC 4+2 in 1 DC”, and let the Smart Sizer work out the cluster. No AI, nothing sent anywhere.",
+    cta: "Open the Smart Sizer",
+  },
+  {
     label: "Expand",
     href: "/expansion",
     desc: "a cluster I already run: describe what you have, add the nodes you plan to buy, and see exactly what you gain.",

@@ -400,7 +400,7 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
                 {best.map(({ option: o, keys }) => (
                   <article
                     key={o.key}
-                    className="flex flex-col gap-3.5 rounded-2xl border-[1.5px] border-brand/60 bg-card px-5 py-[18px] shadow-[0_1px_2px_rgb(0_0_0/0.04)] animate-in fade-in slide-in-from-bottom-1 duration-200"
+                    className="flex min-w-0 flex-col gap-3.5 rounded-2xl border-[1.5px] border-brand/60 bg-card px-4 py-[18px] sm:px-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] animate-in fade-in slide-in-from-bottom-1 duration-200"
                   >
                     <div className="flex flex-wrap gap-1.5">
                       {keys.map((k) => (

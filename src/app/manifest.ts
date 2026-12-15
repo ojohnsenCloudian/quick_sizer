@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const SHORTCUTS = [
   { name: "Size a cluster", short_name: "Size", url: "/new", description: "Net usable capacity for a new HyperStore cluster" },
+  { name: "Smart Sizer", short_name: "Smart Sizer", url: "/smart", description: "Describe what you need in plain English" },
   { name: "Plan an expansion", short_name: "Expand", url: "/expansion", description: "Add nodes to a cluster you already run" },
   { name: "Size for throughput", short_name: "Throughput", url: "/throughput", description: "Clusters estimated to meet a GB/s target" },
   { name: "Hardware guide", short_name: "Hardware", url: "/hardwarespec", description: "Reference specs for HDD and all-flash nodes" },

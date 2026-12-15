@@ -34,7 +34,12 @@ export interface PlannerQuery {
   /** Drive size in TB; 0 means any size. */
   driveSize: number;
   family: PolicyFamily;
+  /** Only this protection (from the Smart Sizer); not part of the planner's URL. */
+  scheme?: SchemeChoice;
 }
+
+/** One specific protection someone asked for, e.g. EC 4+2, RF3 or RF 2+1. */
+export type SchemeChoice = { kind: "ec"; k: number; m: number } | { kind: "rf"; copies: number } | { kind: "rf2"; c1: number; c2: number };
 
 export const DEFAULT_QUERY: PlannerQuery = {
   target: 0,
@@ -111,6 +116,38 @@ export function protections(dc: DcCount, family: PolicyFamily): Protection[] {
   return out;
 }
 
+/**
+ * The protections to try: every standard one for the sites and family, or only the scheme asked for.
+ * Distributed EC (3 and 4 sites) is limited to the supported presets, as in the sizer.
+ */
+export function protectionsFor(dc: DcCount, family: PolicyFamily, scheme?: SchemeChoice): Protection[] {
+  if (!scheme) return protections(dc, family);
+  const out: Protection[] = [];
+  for (const policyType of DC_POLICIES[dc]) {
+    const ec = isEcPolicy(policyType);
+    if (scheme.kind === "ec") {
+      if (!ec) continue;
+      const { k, m } = scheme;
+      if (policyType === "EC_1DC") out.push({ input: { policyType, ecK: k, ecM: m }, perDc: k + m, tolerates: m, siteLoss: false });
+      else if (policyType === "EC_REPLICATED_2DC")
+        out.push({ input: { policyType, ecK: k, ecM: m }, perDc: k + m, tolerates: 2 * m + 1, siteLoss: true });
+      else if (distributedPresets(policyType).some((s) => s.k === k && s.m === m))
+        out.push({ input: { policyType, ecK: k, ecM: m }, perDc: Math.ceil((k + m) / dc), tolerates: m, siteLoss: true });
+    } else {
+      if (ec) continue;
+      if (policyType === "RF_1DC") {
+        const n = scheme.kind === "rf" ? scheme.copies : scheme.c1 + scheme.c2;
+        out.push({ input: { policyType, rfCopies: n }, perDc: n, tolerates: n - 1, siteLoss: false });
+      } else {
+        const [c1, c2] = scheme.kind === "rf2" ? [scheme.c1, scheme.c2] : [Math.ceil(scheme.copies / 2), Math.floor(scheme.copies / 2)];
+        if (c1 < 1 || c2 < 1) continue;
+        out.push({ input: { policyType, rfCopiesDc1: c1, rfCopiesDc2: c2 }, perDc: Math.max(c1, c2), tolerates: c1 + c2 - 1, siteLoss: true });
+      }
+    }
+  }
+  return out;
+}
+
 export interface PlanOption {
   key: string;
   model: HardwareModel;
@@ -138,7 +175,7 @@ export function planOptions(q: PlannerQuery): PlanOption[] {
   const need = targetBytes(q.target, q.unit);
   if (need <= 0) return [];
   const models = HARDWARE_MODELS.filter((m) => m.media === q.media && (q.formFactor === "any" || m.formFactor === q.formFactor));
-  const prots = protections(q.dc, q.family);
+  const prots = protectionsFor(q.dc, q.family, q.scheme);
   const out: PlanOption[] = [];
 
   for (const model of models) {

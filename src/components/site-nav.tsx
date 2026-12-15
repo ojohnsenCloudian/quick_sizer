@@ -28,6 +28,11 @@ const ALL_TOOLS = [
     desc: "Net usable capacity for a new HyperStore cluster. Results update as you go.",
   },
   {
+    label: "Smart Sizer",
+    href: "/smart",
+    desc: "Describe what you need in plain English and get the sizing. Worked out on your device, no AI.",
+  },
+  {
     label: "Expand",
     href: "/expansion",
     desc: "Add nodes to a cluster you already run and see exactly what you gain.",

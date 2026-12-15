@@ -231,7 +231,8 @@ export function ThroughputBadge({
         className
       )}
     >
-      <span className={cn("text-[11px] font-semibold uppercase tracking-[0.05em]", dim)} style={{ gridRow: `span ${rows.length}` }}>
+      {/* The label may wrap onto two lines where space is tight (phone-width cards); the figures never do. */}
+      <span className={cn("whitespace-normal text-[11px] font-semibold uppercase leading-[13px] tracking-[0.05em]", dim)} style={{ gridRow: `span ${rows.length}` }}>
         {label}
       </span>
       {rows.map((e, i) => (
