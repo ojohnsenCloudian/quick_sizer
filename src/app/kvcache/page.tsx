@@ -3,7 +3,7 @@ import { KvCacheExplorer } from "@/components/kv-cache-explorer";
 import { inputFromParams } from "@/lib/kvcache";
 
 export const metadata: Metadata = {
-  title: "KV-cache S3 workload — Quick Sizer",
+  title: "KV-cache S3 workload — Cloudian Sizing Tools",
   description: "The S3 load a GPU inference deployment using KV-cache offload puts on the HyperStore front end.",
 };
 

@@ -175,7 +175,7 @@ export function PresentationView({ what, initialUnit, onClose }: { what: Present
       </main>
 
       <footer className="relative flex flex-wrap items-center justify-between gap-2 px-5 pb-5 text-xs text-white/45 sm:px-10">
-        <span>Cloudian HyperStore Quick Sizer · {today}</span>
+        <span>Cloudian Sizing Tools · {today}</span>
         <span>Capacity figures are calculated; throughput figures are estimates.</span>
       </footer>
     </div>,

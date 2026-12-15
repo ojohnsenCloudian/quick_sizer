@@ -20,9 +20,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Quick Sizer — HyperStore Storage Calculator",
-  applicationName: "Quick Sizer",
-  appleWebApp: { capable: true, title: "Quick Sizer", statusBarStyle: "default" },
+  title: "Cloudian Sizing Tools — HyperStore Storage Calculator",
+  applicationName: "Cloudian Sizing Tools",
+  appleWebApp: { capable: true, title: "Sizing Tools", statusBarStyle: "default" },
   formatDetection: { telephone: false },
   description:
     "Calculate net usable storage for Cloudian HyperStore clusters under Replication or Erasure Coding policies.",

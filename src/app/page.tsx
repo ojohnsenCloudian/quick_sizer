@@ -131,7 +131,7 @@ function Hero() {
 
   return (
     <div onMouseLeave={() => setHover(null)}>
-      <h1 className="text-[13px] font-semibold uppercase tracking-[.08em] text-muted-foreground">HyperStore Quick Sizer</h1>
+      <h1 className="text-[13px] font-semibold uppercase tracking-[.08em] text-muted-foreground">Cloudian Sizing Tools</h1>
       <div className="mt-3.5 text-[28px] font-semibold leading-[1.1] tracking-[-0.03em] text-muted-foreground sm:text-[40px]">
         I want to
       </div>

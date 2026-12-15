@@ -3,7 +3,7 @@ import { ExpansionForm } from "@/components/expansion-form";
 import { planFromParams } from "@/lib/expansion";
 
 export const metadata: Metadata = {
-  title: "Expansion calculator — Quick Sizer",
+  title: "Expansion calculator — Cloudian Sizing Tools",
 };
 
 type SearchParams = { [key: string]: string | string[] | undefined };

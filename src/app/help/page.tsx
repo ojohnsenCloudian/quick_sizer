@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { HelpGuide } from "@/components/help-guide";
 
 export const metadata: Metadata = {
-  title: "Help — Quick Sizer",
+  title: "Help — Cloudian Sizing Tools",
   description:
-    "How Quick Sizer works: the sizer and capacity targets, reading results and throughput estimates, policies, erasure coding, expansion, sharing, units and the app.",
+    "How Cloudian Sizing Tools works: the sizer and capacity targets, reading results and throughput estimates, policies, erasure coding, expansion, sharing, units and the app.",
 };
 
 export default function HelpPage() {

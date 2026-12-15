@@ -1,4 +1,4 @@
-/* Quick Sizer service worker: installable app, offline calculators, update prompts.
+/* Cloudian Sizing Tools service worker: installable app, offline calculators, update prompts.
  *
  * - Pages: network first, so people always get the latest figures when online; the last copy is
  *   served offline, and /offline when a page was never loaded.

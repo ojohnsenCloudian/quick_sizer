@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireFeature } from "@/lib/features";
 
 export const metadata: Metadata = {
-  title: "Smart Sizer — Quick Sizer",
+  title: "Smart Sizer — Cloudian Sizing Tools",
   description: "Describe a HyperStore sizing in plain English and get the cluster: capacity, expansion, throughput and hardware.",
 };
 

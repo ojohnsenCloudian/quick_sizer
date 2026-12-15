@@ -16,7 +16,7 @@ import { ActivityHeatmap } from "@/components/charts/ActivityHeatmap";
 import { PolicyTreemap } from "@/components/charts/PolicyTreemap";
 
 export const metadata: Metadata = {
-  title: "Analytics — Quick Sizer",
+  title: "Analytics — Cloudian Sizing Tools",
   robots: { index: false, follow: false },
 };
 export const dynamic = "force-dynamic";
@@ -167,7 +167,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex items-baseline gap-3">
           <h1 className="text-[26px] font-semibold leading-8 tracking-[-0.02em]">Analytics</h1>
-          <span className="text-[13px] text-muted-foreground">Usage of Quick Sizer · UTC</span>
+          <span className="text-[13px] text-muted-foreground">Usage of Cloudian Sizing Tools · UTC</span>
         </div>
         <div className="flex items-center gap-3">
           <nav aria-label="Period" className="flex gap-0.5 rounded-[10px] bg-muted p-[3px]">

@@ -207,7 +207,7 @@ export function HelpGuide() {
       <aside className="flex flex-col gap-3.5 lg:sticky lg:top-[72px]">
         <div>
           <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Help</h1>
-          <p className="text-[13px] text-muted-foreground">How Quick Sizer works and what the numbers mean.</p>
+          <p className="text-[13px] text-muted-foreground">How Cloudian Sizing Tools works and what the numbers mean.</p>
         </div>
         <nav aria-label="Help topics" className="hidden flex-col gap-0.5 border-l border-border lg:flex">
           {TOC.map(([id, label], i) => (
@@ -239,7 +239,7 @@ export function HelpGuide() {
           title="Getting started"
           intro={
             <>
-              Quick Sizer calculates the <strong>net writable storage</strong>{" "}of a Cloudian HyperStore cluster, and helps
+              Cloudian Sizing Tools calculates the <strong>net writable storage</strong>{" "}of a Cloudian HyperStore cluster, and helps
               you plan expansions and throughput. No login: everything updates as you type, and you save only when you want
               a link to share.
             </>
@@ -447,7 +447,7 @@ export function HelpGuide() {
         <Section
           id="app"
           title="App, offline & theme"
-          intro="Quick Sizer can be installed like an app and keeps working without a connection."
+          intro="Cloudian Sizing Tools can be installed like an app and keeps working without a connection."
         >
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
             <InfoCard icon={DownloadIcon} title="Install">

@@ -47,7 +47,7 @@ export function PwaRegister() {
     const onInstalled = () => {
       deferred = null;
       notify();
-      toast.success("Quick Sizer is installed", { description: "Open it from your dock, start menu or home screen." });
+      toast.success("Cloudian Sizing Tools is installed", { description: "Open it from your dock, start menu or home screen." });
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
@@ -67,7 +67,7 @@ export function PwaRegister() {
       window.location.reload();
     };
     const offerUpdate = (worker: ServiceWorker) => {
-      toast("A new version of Quick Sizer is ready", {
+      toast("A new version of Cloudian Sizing Tools is ready", {
         description: "Reload to get the latest figures and fixes.",
         duration: Infinity,
         action: { label: "Reload", onClick: () => worker.postMessage({ type: "SKIP_WAITING" }) },
@@ -158,7 +158,7 @@ export function InstallAppButton({ className }: { className?: string }) {
         type="button"
         className={cls}
         onClick={() =>
-          toast("Install Quick Sizer", {
+          toast("Install Cloudian Sizing Tools", {
             description: "Tap the Share button in Safari, then “Add to Home Screen”.",
             icon: <ShareIcon className="size-4" />,
           })

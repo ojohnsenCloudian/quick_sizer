@@ -33,7 +33,7 @@ import { configToCalculatorInput } from "@/lib/config-mapping";
 import { PerfDisclaimer } from "@/components/sizer-ui";
 
 export const metadata: Metadata = {
-  title: "Admin — Quick Sizer",
+  title: "Admin — Cloudian Sizing Tools",
   robots: { index: false, follow: false },
 };
 export const dynamic = "force-dynamic";

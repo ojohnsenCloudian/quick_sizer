@@ -12,7 +12,7 @@ export const MCP_URL = "https://configurator.storio.dev/api/mcp";
 
 const CLAUDE_CODE_JSON = `{
   "mcpServers": {
-    "quick-sizer": {
+    "cloudian-sizing-tools": {
       "type": "http",
       "url": "${MCP_URL}"
     }
@@ -159,7 +159,7 @@ const CLIENTS: {
       { body: <>Paste the server URL and click <B>Connect</B>:</>, url: true },
       { body: <>A sign-in popup appears; click through to authorize.</> },
     ],
-    note: "Quick Sizer auto-approves all connections; no account is required.",
+    note: "Cloudian Sizing Tools auto-approves all connections; no account is required.",
   },
   {
     key: "cowork",
@@ -186,7 +186,7 @@ const CLIENTS: {
       { body: <>Enter the server URL and click <B>Save</B>:</>, url: true },
       { body: <>Complete the OAuth authorization prompt.</> },
     ],
-    note: "The Quick Sizer tools are then available in any new ChatGPT conversation.",
+    note: "The sizing tools are then available in any new ChatGPT conversation.",
   },
   {
     key: "code",
@@ -243,7 +243,7 @@ export function McpGuide() {
             Size clusters from inside your AI assistant.
           </h2>
           <p className="mt-3 max-w-[520px] text-base text-pretty text-muted-foreground">
-            Quick Sizer exposes a Model Context Protocol server. Connect it once to Claude, ChatGPT or Claude Code and ask
+            Cloudian Sizing Tools exposes a Model Context Protocol server. Connect it once to Claude, ChatGPT or Claude Code and ask
             for capacity in plain language. Same engine, same numbers as the browser tool.
           </p>
           <div className="mt-[22px] flex max-w-[520px] flex-col gap-2">
@@ -275,7 +275,7 @@ export function McpGuide() {
         >
           <div className="flex items-center gap-2 text-xs text-white/55">
             <span className="size-2 rounded-full bg-brand" />
-            quick-sizer connected
+            cloudian-sizing-tools connected
             <span className="ml-auto font-mono">{t.name}</span>
           </div>
           <div className="max-w-[85%] self-end rounded-[14px_14px_4px_14px] bg-white/12 px-3.5 py-2.5">{t.demo.prompt}</div>
@@ -407,7 +407,7 @@ export function McpGuide() {
                   </button>
                 </div>
                 <p className="text-ink-soft">
-                  Restart Claude Code after saving. The Quick Sizer tools appear alongside your other MCP tools.
+                  Restart Claude Code after saving. The sizing tools appear alongside your other MCP tools.
                 </p>
               </>
             )}

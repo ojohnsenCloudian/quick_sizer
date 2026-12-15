@@ -3,7 +3,7 @@ import { ThroughputPlanner } from "@/components/throughput-planner";
 import { tpQueryFromParams } from "@/lib/throughput-planner";
 
 export const metadata: Metadata = {
-  title: "Size for throughput — Quick Sizer",
+  title: "Size for throughput — Cloudian Sizing Tools",
 };
 
 type SearchParams = { [key: string]: string | string[] | undefined };

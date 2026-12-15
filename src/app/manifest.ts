@@ -17,8 +17,8 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const flags = await getFeatureFlags();
   return {
     id: "/",
-    name: "Cloudian HyperStore Quick Sizer",
-    short_name: "Quick Sizer",
+    name: "Cloudian Sizing Tools",
+    short_name: "Sizing Tools",
     description: "Size, expand and plan Cloudian HyperStore clusters: net usable capacity, protection policies and estimated throughput.",
     start_url: "/",
     scope: "/",

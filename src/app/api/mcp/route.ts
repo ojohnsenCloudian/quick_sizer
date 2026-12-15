@@ -299,7 +299,7 @@ const TOOLS = [
   {
     name: "get_saved_sizing",
     description:
-      "Retrieve a previously saved Quick Sizer configuration by its 6-digit share code or its edit code (like K7MQ-4QXZ; older edit codes are 6 digits). " +
+      "Retrieve a previously saved Cloudian Sizing Tools configuration by its 6-digit share code or its edit code (like K7MQ-4QXZ; older edit codes are 6 digits). " +
       "Returns the hardware inputs, policy, topology, calculated capacity, warnings, notes, and a direct link. " +
       "Any `estimated_throughput` in the answer is an estimate, not a guarantee; say so when you present it. " +
       "Older sizings with an uneven node split across DCs come back with `valid: false` and suggested node counts.",
@@ -904,7 +904,7 @@ export async function POST(request: NextRequest) {
     return ok(id, {
       protocolVersion: "2024-11-05",
       capabilities: { tools: {} },
-      serverInfo: { name: "quick-sizer", version: "1.0.0" },
+      serverInfo: { name: "cloudian-sizing-tools", version: "1.0.0" },
     });
   }
 

@@ -74,14 +74,14 @@ export interface ChartProps<Row extends object> {
   readonly formatValue?: (value: number) => string;
   /** Small helper text shown bottom-right while nothing is hovered. */
   readonly hint?: string;
-  /** Quick Sizer: hide the title / headline / legend row (the host card provides its own). Default true. */
+  /** Sizing Tools: hide the title / headline / legend row (the host card provides its own). Default true. */
   readonly header?: boolean;
   /**
-   * Quick Sizer: "compact" drops the card padding and lays donut and funnel out for narrow
+   * Sizing Tools: "compact" drops the card padding and lays donut and funnel out for narrow
    * panels (~350px) so labels stay legible. Donut size follows the CSS var --gr-donut (default 128px).
    */
   readonly density?: "comfortable" | "compact";
-  /** Quick Sizer: line/area only, a dashed vertical marker at this row index (e.g. the current setting). */
+  /** Sizing Tools: line/area only, a dashed vertical marker at this row index (e.g. the current setting). */
   readonly marker?: number;
   readonly className?: string;
   readonly style?: CSSProperties;
@@ -876,7 +876,7 @@ function donut(c: Ctx): Body {
                 <span style={{ width: compact ? 9 : 10, height: compact ? 9 : 10, borderRadius: 999, background: color(i), flexShrink: 0 }} />
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{xs[i]}</span>
               </span>
-              {/* Quick Sizer: show the value next to its share, not the share alone. */}
+              {/* Sizing Tools: show the value next to its share, not the share alone. */}
               <span style={{ display: "flex", alignItems: "baseline", gap: 8, whiteSpace: "nowrap" }}>
                 <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: compact ? 600 : 700 }}>{fmt(raw[i])}</span>
                 <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 12, color: "var(--mute)", minWidth: compact ? 26 : 28, textAlign: "right" }}>
@@ -1083,7 +1083,7 @@ function funnel(c: Ctx): Body {
                   stroke={h === i ? "var(--ink)" : "none"}
                   strokeWidth={2}
                 />
-                {/* Quick Sizer: ink labels — white is unreadable on the light lime fill. */}
+                {/* Sizing Tools: ink labels — white is unreadable on the light lime fill. */}
                 <text x={compact ? 12 : 16} y={i * STEP + ROW / 2 + 4} fontSize={12} fontWeight={600} fill="var(--ink)">
                   {xs[i]}
                 </text>

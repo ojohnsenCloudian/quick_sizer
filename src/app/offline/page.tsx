@@ -4,7 +4,7 @@ import { CalculatorIcon, CloudOffIcon, ServerIcon } from "lucide-react";
 import { RetryButton } from "@/components/pwa";
 
 export const metadata: Metadata = {
-  title: "Offline — Quick Sizer",
+  title: "Offline — Cloudian Sizing Tools",
   robots: { index: false, follow: false },
 };
 
