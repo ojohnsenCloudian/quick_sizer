@@ -12,6 +12,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npx prisma generate
 RUN npm run build
+# Keep only what the server needs at runtime (the Prisma CLI stays: the entrypoint runs migrations).
+RUN npm prune --omit=dev
 
 # ---- runner: minimal runtime image ----
 FROM node:22-alpine AS runner
