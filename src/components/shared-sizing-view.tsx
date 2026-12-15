@@ -8,7 +8,9 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ResultsPanel } from "@/components/results-panel";
 import { PresentButton } from "@/components/presentation-view";
-import { LicenseBadge, PerfDisclaimer, ThroughputBadge } from "@/components/sizer-ui";
+import { LicenseBadge, PerfDisclaimer, PlainSummary, ThroughputBadge } from "@/components/sizer-ui";
+import { Term } from "@/components/term";
+import { sizingSummary } from "@/lib/plain-summary";
 import { ProtocolTable } from "@/components/throughput-estimator";
 import { POLICY_DESCRIPTIONS } from "@/components/calculator-form";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
@@ -221,9 +223,11 @@ export function SharedSizingView({
             <div className="bg-brand/40" style={{ width: `${reservePct}%` }} />
           </div>
           <div className="text-xs text-white/65">
-            of {fmt(result.rawBytes)} raw · {Math.round(result.efficiency * 1000) / 10}% efficiency · 90% stop-write
+            of {fmt(result.rawBytes)} <Term k="raw" tone="dark">raw</Term> · {Math.round(result.efficiency * 1000) / 10}%{" "}
+            <Term k="efficiency" tone="dark">efficiency</Term> · <Term k="stopwrite" tone="dark">90% stop-write</Term>
           </div>
         </div>
+        <PlainSummary tone="dark" className="relative lg:col-span-2" text={sizingSummary(input, result, unit, perf)} />
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">

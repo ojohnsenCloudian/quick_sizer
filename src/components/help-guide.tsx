@@ -247,6 +247,13 @@ export function HelpGuide() {
         >
           <ToolCards />
           <Callout>
+            <strong>New to storage sizing?</strong>{" "}Start from the home page: pick what you want to do, or describe it in your
+            own words. Every result has a <strong>What this means</strong>{" "}box that explains it in plain sentences, with{" "}
+            <strong>Copy as text</strong>{" "}for an email. Underlined terms and small <strong>?</strong>{" "}buttons explain the
+            jargon (erasure coding, stop-write, TiB and so on). Examples and &quot;work it out&quot; helpers fill in numbers you
+            don&apos;t know yet, and a <strong>Fix it</strong>{" "}button sits under any warning that has a one-click fix.
+          </Callout>
+          <Callout>
             The headline number is the capacity HyperStore will actually let you write to, after your protection policy and
             the built-in stop-write threshold. If a policy you expect is missing, add nodes: every policy has a minimum node
             count, and multi-site policies need the same number of nodes in every data center.
@@ -282,10 +289,11 @@ export function HelpGuide() {
               on one page. The sentence at the top (&quot;I have 9 nodes × 12 drives…&quot;) can be edited directly in both.
             </Callout>
             <Callout>
-              <strong>Capacity target.</strong>{" "}Enter the net usable capacity you need. The planner lists layouts of current
-              Cloudian nodes that reach it, sorted by fewest nodes, least raw capacity or most resilient. Narrow it by data
-              centers, protection, HDD or flash, chassis and drive size. Every option keeps one spare node per site for
-              rebuilds and survives at least two node failures.
+              <strong>Capacity target.</strong>{" "}Enter the net usable capacity you need, pick an example, or work it out from
+              the data you have today and how fast it grows. The planner tries every current Cloudian node, recommends one and
+              says why, shows other good options, and keeps the full list (sorted by fewest nodes, least raw capacity or most
+              resilient) under <strong>Compare all options</strong>. Narrow it by sites, protection, HDD or flash, chassis and
+              drive size. Every option keeps one spare node per site for rebuilds and survives at least two node failures.
             </Callout>
           </div>
         </Section>
@@ -474,7 +482,7 @@ const TOOLS: { href: string; icon: React.ComponentType<{ className?: string }>; 
   { href: "/new", icon: CalculatorIcon, title: "Size", text: "Net usable capacity from hardware and a protection policy, or the layouts that reach a capacity target." },
   { href: "/smart", icon: MessageSquareTextIcon, title: "Smart Sizer", text: "Describe a sizing, an expansion, a throughput need or a node in plain English. Click any part of the answer to change it." },
   { href: "/expansion", icon: TrendingUpIcon, title: "Expand", text: "Compare a cluster you run today with the same cluster after adding nodes." },
-  { href: "/throughput", icon: GaugeIcon, title: "Throughput", text: "Node layouts estimated to reach the read and write GB/s you need, with optional headroom." },
+  { href: "/throughput", icon: GaugeIcon, title: "Throughput", text: "Node layouts estimated to reach the read and write GB/s you need. Not sure? Work it out from a backup or restore window." },
   { href: "/hardwarespec", icon: ServerIcon, title: "Hardware", text: "Reference specs for current Cloudian nodes: drives, sizes and estimated throughput." },
   { href: "/mcp", icon: PlugIcon, title: "MCP", text: "Connect an AI assistant such as Claude or ChatGPT so it can use these calculators for you." },
 ];

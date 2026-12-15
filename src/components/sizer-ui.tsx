@@ -1,7 +1,11 @@
 "use client";
 
-import { CheckIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { CheckIcon, CopyIcon, InfoIcon, MessageSquareTextIcon, TriangleAlertIcon, WandSparklesIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { Fix } from "@/lib/fixes";
+import { Term } from "@/components/term";
 import { formatLicenseTiB } from "@/lib/calculator";
 import { formatGBps, perfBasisNote, PERF_DISCLAIMER, PERF_ESTIMATE_LABEL, type ThroughputResult } from "@/lib/performance";
 
@@ -198,6 +202,7 @@ export function LicenseBadge({
         {label}
       </span>
       <span className="font-semibold">{formatLicenseTiB(bytes)}</span>
+      <Term k="license" tone={tone} />
       {extra && <span className={cn("font-medium", tone === "dark" ? "text-brand" : "text-brand-ink-strong")}>{extra}</span>}
     </span>
   );
@@ -251,5 +256,80 @@ export function ThroughputBadge({
       ))}
       <span className={cn("col-span-4 text-[10.5px] font-medium italic", tone === "dark" ? "text-white/55" : "text-muted-foreground")}>{PERF_ESTIMATE_LABEL}</span>
     </span>
+  );
+}
+
+/** "What this means": a result in plain sentences, with a button to copy it into an email or chat. */
+export function PlainSummary({ text, tone = "light", className }: { text: string; tone?: "light" | "dark"; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  const dark = tone === "dark";
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast.success("Copied as text", { description: "Paste it into an email or chat." });
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Couldn't copy. Select the text and copy it instead.");
+    }
+  }
+  return (
+    <section
+      aria-label="What this means"
+      className={cn(
+        "flex flex-col gap-2 rounded-xl border px-4 py-3.5",
+        dark ? "border-white/15 bg-white/[0.06] text-white" : "border-border/80 bg-muted/40",
+        className
+      )}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <span className={cn("flex items-center gap-1.5 text-[13px] font-semibold", dark ? "text-white" : "text-foreground")}>
+          <MessageSquareTextIcon className={cn("size-3.5", dark ? "text-brand" : "text-brand-ink")} aria-hidden />
+          What this means
+        </span>
+        <button
+          type="button"
+          onClick={copy}
+          className={cn(
+            "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors",
+            dark ? "border-white/20 text-white/85 hover:bg-white/10" : "border-border bg-card hover:border-primary"
+          )}
+        >
+          {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+          {copied ? "Copied" : "Copy as text"}
+        </button>
+      </div>
+      <p className={cn("text-pretty text-[13px] leading-[19px]", dark ? "text-white/75" : "text-ink-soft")}>{text}</p>
+    </section>
+  );
+}
+
+/** The calculator's warnings, each list followed by one-click fixes where there are any. */
+export function WarningsWithFixes({ warnings, fixes, onFix }: { warnings: string[]; fixes: Fix[]; onFix?: (f: Fix) => void }) {
+  if (warnings.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      {warnings.map((w) => (
+        <WarningBox key={w}>{w}</WarningBox>
+      ))}
+      {onFix && fixes.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="flex items-center gap-1 font-semibold text-ink-soft">
+            <WandSparklesIcon className="size-3.5 text-brand-ink" aria-hidden />
+            Fix it:
+          </span>
+          {fixes.map((f) => (
+            <button
+              key={f.label}
+              type="button"
+              onClick={() => onFix(f)}
+              className="h-7 whitespace-nowrap rounded-full border border-brand/60 bg-brand/[0.14] px-3 font-semibold text-foreground transition-colors hover:bg-brand/30"
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

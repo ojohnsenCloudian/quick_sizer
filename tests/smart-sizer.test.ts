@@ -334,3 +334,21 @@ describe("chip edits that clash", () => {
     assert.deepEqual(overridesFromParams((k) => params[k]), { prot: "ec:4+2", ff: "2u", tr: "rdma" });
   });
 });
+
+test("read and write words pair with the right GB/s figure in either order", () => {
+  const cases: [string, number, number][] = [
+    ["20 GB/s read 10 GB/s write", 20, 10],
+    ["20 GB/s read and 10 GB/s write", 20, 10],
+    ["read 20 GB/s, write 10 GB/s", 20, 10],
+    ["read 20 GB/s write 10 GB/s", 20, 10],
+    ["10 GB/s write 20 GB/s read", 20, 10],
+    ["write 10 GB/s read 20 GB/s", 20, 10],
+  ];
+  for (const [q, read, write] of cases) {
+    const a = smartSize(q, "as-is")!.answer;
+    assert.equal(a.kind, "throughput", q);
+    if (a.kind !== "throughput") continue;
+    assert.equal(a.query.read, read, `${q} → read`);
+    assert.equal(a.query.write, write, `${q} → write`);
+  }
+});

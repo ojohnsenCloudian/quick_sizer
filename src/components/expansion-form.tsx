@@ -7,10 +7,12 @@ import { CheckIcon, InfoIcon, Link2Icon, RotateCcwIcon, TriangleAlertIcon } from
 
 import { cn } from "@/lib/utils";
 import { PresentButton } from "@/components/presentation-view";
+import { Term } from "@/components/term";
+import { expansionSummary, survivesWords } from "@/lib/plain-summary";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { loadConfigByCode } from "@/app/actions";
 import { cleanCode, codeKind, formatCode } from "@/lib/code-format";
-import { LicenseBadge, NumberField, ThroughputBadge, WarningBox } from "@/components/sizer-ui";
+import { LicenseBadge, NumberField, PlainSummary, ThroughputBadge, WarningBox } from "@/components/sizer-ui";
 import { formatGBps, perfBasisNote, PERF_ESTIMATE_LABEL } from "@/lib/performance";
 import { trackEvent, useTrackSizing } from "@/lib/track";
 import { ExpansionCompareChart } from "@/components/charts/ExpansionCompareChart";
@@ -449,7 +451,9 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
 
       <div className="relative flex min-w-0 flex-col gap-1 lg:min-w-[270px] lg:items-end lg:text-right">
         <div className="flex items-center gap-2.5">
-          <span className="text-xs text-white/65">{after || !before ? "Net usable after expansion" : "Net usable today"}</span>
+          <span className="text-xs text-white/65">
+            <Term k="usable" tone="dark">{after || !before ? "Net usable after expansion" : "Net usable today"}</Term>
+          </span>
           <HeroUnitToggle value={displayUnit} onChange={setDisplayUnit} size="small" />
         </div>
         <div
@@ -510,6 +514,39 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
           <div className="max-w-[270px] text-pretty text-xs text-white/55">{emptyHint}</div>
         )}
       </div>
+      {after && before && plan.aNodes > 0 && (
+        <PlainSummary
+          tone="dark"
+          className="relative lg:col-span-2"
+          text={expansionSummary({
+            todayNodes: plan.cNodes,
+            addNodes: plan.aNodes,
+            addDrives: plan.aDrives,
+            addSize: plan.aSize,
+            driveUnit: plan.unit,
+            unit: displayUnit,
+            beforeNet: before.netUsableBytes,
+            afterNet: after.net,
+            gain: x.gain,
+            newScheme: x.useNew ? `erasure coding ${x.nK}+${x.nM}` : undefined,
+            schemeGain: x.useNew ? x.schemeGain : undefined,
+            survives: survivesWords({
+              nodes: x.totalNodes,
+              drivesPerNode: 1,
+              driveSize: 1,
+              driveSizeUnit: plan.unit,
+              policyType: plan.policy,
+              ecK: x.nK,
+              ecM: x.nM,
+              rfCopies: plan.rfCopies,
+              rfCopiesDc1: plan.rfDc1,
+              rfCopiesDc2: plan.rfDc2,
+            }),
+            perfBefore: perf.before,
+            perfAfter: perf.after,
+          })}
+        />
+      )}
     </section>
   );
 

@@ -9,9 +9,12 @@ import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LightbulbIcon, Link2Icon, Spa
 import { cn } from "@/lib/utils";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { PresentButton } from "@/components/presentation-view";
+import { Term } from "@/components/term";
+import { fixesFor, type Fix } from "@/lib/fixes";
+import { sizingSummary } from "@/lib/plain-summary";
 import { ResultsPanel } from "@/components/results-panel";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
-import { InfoButton, LicenseBadge, NumberField, Segmented, StepBadge, ThroughputBadge, TipBox, WarningBox } from "@/components/sizer-ui";
+import { InfoButton, LicenseBadge, NumberField, PlainSummary, Segmented, StepBadge, ThroughputBadge, TipBox, WarningBox, WarningsWithFixes } from "@/components/sizer-ui";
 import { estimateForLayout, formatGBps } from "@/lib/performance";
 import { SavedDialog, SavedInlineCard, type SavedInfo } from "@/components/saved-codes";
 import { saveConfig, updateConfig } from "@/app/actions";
@@ -358,6 +361,14 @@ export function CalculatorForm({
     change(patch);
   }
 
+  // A one-click fix for a warning: node counts go through applyNodeFix so the policy and scheme follow.
+  function applyFix(f: Fix) {
+    const keys = Object.keys(f.patch);
+    if (keys.length === 1 && f.patch.nodes) applyNodeFix(f.patch.nodes);
+    else change(f.patch);
+  }
+  const fixes = result ? fixesFor(input) : [];
+
   function handleDcChange(newDc: Dc) {
     if (newDc === dcCount) return;
     setDcCount(newDc);
@@ -666,8 +677,10 @@ export function CalculatorForm({
           <span className={cn(heroChip, step2Done ? "border-brand/50 bg-brand/[0.18] text-white" : "border-white/15 bg-white/5 text-white/50")}>
             {step2Done ? policyName : "a protection policy"}
           </span>
+          <Term k={isEc ? "ec" : "rf"} tone="dark" />
           <span className="text-white/40">across</span>
           <span className={cn(heroChip, "border-white/[0.18] bg-white/[0.08]")}>{dcCount === 1 ? "1 site" : `${dcCount} sites`}</span>
+          <Term k="sites" tone="dark" />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-white/55">
           <span className="whitespace-nowrap">Typical nodes</span>
@@ -705,7 +718,9 @@ export function CalculatorForm({
       </div>
       <div className="relative flex min-w-0 flex-col gap-1 lg:min-w-[260px] lg:items-end lg:text-right">
         <div className="flex items-center gap-2.5">
-          <span className="text-xs text-white/65">Net usable, writable</span>
+          <span className="text-xs text-white/65">
+            <Term k="usable" tone="dark">Net usable, writable</Term>
+          </span>
           <div className="flex gap-0.5 rounded-lg bg-white/10 p-0.5">
             {UNITS.map((u) => (
               <button
@@ -742,7 +757,8 @@ export function CalculatorForm({
               <div className="bg-brand/40 transition-[width] duration-300" style={{ width: `${reservePct}%` }} />
             </div>
             <div className="text-xs text-white/65">
-              of {fmt(result.rawBytes)} raw · {Math.round(result.efficiency * 1000) / 10}% efficiency · 90% stop-write
+              of {fmt(result.rawBytes)} <Term k="raw" tone="dark">raw</Term> · {Math.round(result.efficiency * 1000) / 10}%{" "}
+              <Term k="efficiency" tone="dark">efficiency</Term> · <Term k="stopwrite" tone="dark">90% stop-write</Term>
             </div>
             <PresentButton what={{ kind: "sizing", input }} unit={displayUnit} className="mt-3" />
           </>
@@ -750,6 +766,7 @@ export function CalculatorForm({
           <div className="max-w-[260px] text-pretty text-xs text-white/55">{emptyHint}</div>
         )}
       </div>
+      {result && <PlainSummary tone="dark" className="relative lg:col-span-2" text={sizingSummary(input, result, displayUnit, perf)} />}
     </section>
   );
 
@@ -1041,10 +1058,10 @@ export function CalculatorForm({
         )}
 
         {step === 4 && (
-          <section key="s4" className="grid gap-4 animate-in fade-in slide-in-from-right-2 duration-200 md:grid-cols-[minmax(0,1fr)_300px]">
-            <div className="flex flex-col gap-5 rounded-[18px] border border-brand/50 bg-card px-5 py-7 shadow-[0_1px_3px_rgb(0_0_0/0.05)] sm:px-8">
-              <div className="flex items-start justify-between gap-3">
-                <div>
+          <section key="s4" className="grid grid-cols-1 gap-4 animate-in fade-in slide-in-from-right-2 duration-200 md:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="flex min-w-0 flex-col gap-5 rounded-[18px] border border-brand/50 bg-card px-5 py-7 shadow-[0_1px_3px_rgb(0_0_0/0.05)] sm:px-8">
+              <div className="flex flex-wrap-reverse items-start justify-between gap-3">
+                <div className="min-w-0">
                   <div className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                     Step 4 of 4 · Result
                   </div>
@@ -1066,13 +1083,7 @@ export function CalculatorForm({
                 <>
                   <CapacityBreakdown result={result} unit={displayUnit} isEc={isEc} size={150} />
                   <CapacityStepsBar result={result} unit={displayUnit} height={130} />
-                  {result.warnings.length > 0 && (
-                    <div className="flex flex-col gap-2">
-                      {result.warnings.map((w) => (
-                        <WarningBox key={w}>{w}</WarningBox>
-                      ))}
-                    </div>
-                  )}
+                  <WarningsWithFixes warnings={result.warnings} fixes={fixes} onFix={applyFix} />
                 </>
               ) : (
                 <p className="text-[13px] text-muted-foreground">Complete the earlier steps to see a result.</p>
@@ -1307,6 +1318,8 @@ export function CalculatorForm({
           displayUnit={displayUnit}
           onDisplayUnitChange={setDisplayUnit}
           emptyHint={emptyHint}
+          fixes={fixes}
+          onFix={applyFix}
           rail
           footer={
             <>

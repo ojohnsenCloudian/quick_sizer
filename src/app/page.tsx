@@ -3,11 +3,10 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRightIcon, InfoIcon, NetworkIcon } from "lucide-react";
+import { ArrowRightIcon, DatabaseIcon, GaugeIcon, InfoIcon, MessageSquareTextIcon, NetworkIcon, TrendingUpIcon } from "lucide-react";
 import { findConfigByCode } from "@/app/actions";
 import { cleanCode, codeKind, codeRemaining, formatCode } from "@/lib/code-format";
 import { handOffCode } from "@/lib/open-saved";
-import { useUnderline } from "@/components/use-underline";
 import { LicenseBadge, ThroughputBadge } from "@/components/sizer-ui";
 import { estimateForLayout } from "@/lib/performance";
 import { calculate, EC_PRESETS, formatBytes, POLICY_MIN_NODES } from "@/lib/calculator";
@@ -15,55 +14,48 @@ import { cn } from "@/lib/utils";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { isPathEnabled } from "@/lib/feature-list";
 
-const VERBS = [
+const GOALS = [
   {
-    label: "Size",
-    href: "/new",
-    desc: "a new HyperStore cluster. Enter nodes, drives and protection policy; the net usable capacity updates as you go.",
-    cta: "Start a new sizing",
+    href: "/new?start=target",
+    path: "/new",
+    icon: DatabaseIcon,
+    title: "Plan a new cluster",
+    text: "Tell us how much data you need to store. We recommend the servers and explain why.",
   },
   {
-    label: "Describe",
-    href: "/smart",
-    desc: "what I need in plain English, like “1 PB with EC 4+2 in 1 DC”, and let the Smart Sizer work out the cluster.",
-    cta: "Open the Smart Sizer",
-  },
-  {
-    label: "Expand",
     href: "/expansion",
-    desc: "a cluster I already run: describe what you have, add the nodes you plan to buy, and see exactly what you gain.",
-    cta: "Plan an expansion",
+    path: "/expansion",
+    icon: TrendingUpIcon,
+    title: "Grow an existing cluster",
+    text: "Add servers to what you run today and see exactly what you gain.",
   },
   {
-    label: "Throughput",
     href: "/throughput",
-    desc: "for a performance target: enter the read and write GB/s you need and see which clusters are estimated to meet it, HDD or flash.",
-    cta: "Size for throughput",
+    path: "/throughput",
+    icon: GaugeIcon,
+    title: "I need a certain speed",
+    text: "Start from how fast data must be written or read, for backups, restores or AI.",
   },
   {
-    label: "Hardware",
-    href: "/hardwarespec",
-    desc: "for the next build: compare node specs. Reference specs for HDD and all-flash nodes, with a one-click handoff into the sizer.",
-    cta: "Open the hardware guide",
-  },
-  {
-    label: "KV cache",
-    href: "/kvcache",
-    desc: "for GPU inference: see the S3 load a deployment with KV-cache offload puts on HyperStore, in requests and GB/s.",
-    cta: "Open the KV-cache explorer",
-  },
-  {
-    label: "MCP",
-    href: "/mcp",
-    desc: "from my AI assistant. Connect Claude, ChatGPT or Claude Code once and size clusters in plain language.",
-    cta: "Connect an assistant",
+    href: "/smart",
+    path: "/smart",
+    icon: MessageSquareTextIcon,
+    title: "Not sure? Describe it",
+    text: "Type what you need in your own words, like “1 PB that survives losing a site”.",
   },
 ];
 
+const MORE_TOOLS = [
+  { href: "/new", label: "Size from hardware you already picked" },
+  { href: "/hardwarespec", label: "Hardware guide" },
+  { href: "/kvcache", label: "KV-cache explorer" },
+  { href: "/mcp", label: "Use from your AI assistant" },
+];
+
 const STEPS = [
-  ["Hardware", "Nodes, drives per node and drive size. Pick a typical Cloudian node if you're unsure."],
-  ["Protection", "One to four sites; replication or erasure coding. We recommend a scheme for your node count."],
-  ["Share", "Get a link plus a 6-digit share code for viewers and a private edit code for yourself."],
+  ["Say what you need", "Space, speed or growth, in everyday terms. Examples and helpers fill in the numbers if you're unsure."],
+  ["Get a recommendation", "We try every server, drive and protection option, recommend one, and explain it in plain words."],
+  ["Share or present it", "Get a link and a 6-digit code to share, or show it full screen in a meeting."],
 ];
 
 export default function LandingPage() {
@@ -118,61 +110,60 @@ export default function LandingPage() {
   );
 }
 
-// ── hero: the headline nav is the hero ───────────────────────────────────────
+// ── hero: what do you want to do? ────────────────────────────────────────────
 
 function Hero() {
   const flags = useFeatures();
-  const verbs = VERBS.filter((v) => isPathEnabled(flags, v.href));
-  const { pos, linkRef } = useUnderline();
-  const [hover, setHover] = useState<number | null>(null);
-  const idx = hover ?? 0;
-  const verb = verbs[idx];
-  const underline = pos?.[idx];
+  const goals = GOALS.filter((g) => isPathEnabled(flags, g.path));
+  const more = MORE_TOOLS.filter((t) => isPathEnabled(flags, t.href));
 
   return (
-    <div onMouseLeave={() => setHover(null)}>
-      <h1 className="text-[13px] font-semibold uppercase tracking-[.08em] text-muted-foreground">Cloudian Sizing Tools</h1>
-      <div className="mt-3.5 text-[28px] font-semibold leading-[1.1] tracking-[-0.03em] text-muted-foreground sm:text-[40px]">
-        I want to
+    <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="text-[13px] font-semibold uppercase tracking-[.08em] text-muted-foreground">Cloudian Sizing Tools</h1>
+        <p className="mt-2.5 text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px]">What do you want to do?</p>
+        <p className="mt-2 max-w-[520px] text-base text-pretty text-muted-foreground">
+          Size Cloudian HyperStore storage without being a storage specialist. Pick a starting point; you can change anything later.
+        </p>
       </div>
-      <div className="relative mt-1">
-        <nav aria-label="Tools" className="relative flex flex-wrap items-baseline gap-x-6 sm:gap-x-9">
-          {verbs.map((v, i) => (
-            <Link
-              key={v.href}
-              href={v.href}
-              ref={linkRef(i)}
-              onMouseEnter={() => setHover(i)}
-              onFocus={() => setHover(i)}
-              onBlur={() => setHover(null)}
+      <nav aria-label="Start" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {goals.map(({ href, icon: Icon, title, text }, i) => (
+          <Link
+            key={href}
+            href={href}
+            className={cn(
+              "group flex gap-3.5 rounded-2xl border px-4 py-4 transition-colors sm:px-5",
+              i === 0 ? "border-brand/70 bg-brand/[0.1] hover:bg-brand/[0.18]" : "border-border/80 bg-card hover:border-primary"
+            )}
+          >
+            <span
               className={cn(
-                "block whitespace-nowrap pb-4 text-[44px] font-semibold leading-none tracking-[-0.04em] outline-none transition-colors duration-[250ms] sm:text-[60px] xl:text-[72px]",
-                idx === i ? "text-foreground" : "text-headline-idle"
+                "inline-flex size-10 shrink-0 items-center justify-center rounded-xl",
+                i === 0 ? "bg-brand text-brand-foreground" : "bg-muted text-foreground"
               )}
             >
-              {v.label}
+              <Icon className="size-5" />
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="flex items-center gap-1.5 text-[16px] font-semibold">
+                {title}
+                <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+              </span>
+              <span className="text-[13px] leading-[18px] text-pretty text-muted-foreground">{text}</span>
+            </span>
+          </Link>
+        ))}
+      </nav>
+      {more.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+          <span className="text-muted-foreground">More tools:</span>
+          {more.map((t) => (
+            <Link key={t.href} href={t.href} className="font-medium text-foreground underline-offset-2 hover:underline">
+              {t.label}
             </Link>
           ))}
-          {underline && (
-            <span
-              aria-hidden
-              className="absolute z-10 h-[5px] rounded-[3px] bg-brand transition-[left,width,top] duration-[350ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
-              style={{ left: underline.left, width: underline.width, top: underline.top + underline.height - 5 }}
-            />
-          )}
-        </nav>
-        <div className="absolute inset-x-0 bottom-0 h-px bg-border" />
-      </div>
-      <div className="mt-[18px] flex min-h-11 flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-        <p className="max-w-[460px] text-base text-pretty text-muted-foreground">{verb.desc}</p>
-        <Link
-          href={verb.href}
-          className="inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-[18px] text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
-        >
-          {verb.cta}
-          <ArrowRightIcon className="size-4" />
-        </Link>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

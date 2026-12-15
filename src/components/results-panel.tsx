@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { GaugeIcon } from "lucide-react";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
-import { InfoButton, LicenseBadge, Segmented, ThroughputBadge, TipBox, WarningBox } from "@/components/sizer-ui";
+import { InfoButton, LicenseBadge, Segmented, ThroughputBadge, TipBox, WarningsWithFixes } from "@/components/sizer-ui";
+import type { Fix } from "@/lib/fixes";
 import { usePerfMode } from "@/components/feature-flags";
 import { estimateForLayout } from "@/lib/performance";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,8 @@ export function ResultsPanel({
   emptyHint = "Enter your hardware to see a live estimate.",
   footer,
   rail = false,
+  fixes = [],
+  onFix,
 }: {
   result: CalculationResult | null;
   input: CalculatorInput;
@@ -35,6 +38,9 @@ export function ResultsPanel({
   footer?: React.ReactNode;
   /** Sizer rail: the headline number already sits in the hero, so this panel explains the breakdown. */
   rail?: boolean;
+  /** One-click fixes for the warnings, and what to do with one. */
+  fixes?: Fix[];
+  onFix?: (f: Fix) => void;
 }) {
   const [localUnit, setLocalUnit] = useState<DriveSizeUnit>(input.driveSizeUnit);
   const [showStopTip, setShowStopTip] = useState(false);
@@ -106,13 +112,7 @@ export function ResultsPanel({
                 </div>
               </div>
             </div>
-            {result.warnings.length > 0 && (
-              <div className="flex flex-col gap-2">
-                {result.warnings.map((w) => (
-                  <WarningBox key={w}>{w}</WarningBox>
-                ))}
-              </div>
-            )}
+            <WarningsWithFixes warnings={result.warnings} fixes={fixes} onFix={onFix} />
           </div>
           {footer ? <div className="flex flex-col gap-2 px-5 pb-5 pt-4">{footer}</div> : <div className="h-5" />}
         </>

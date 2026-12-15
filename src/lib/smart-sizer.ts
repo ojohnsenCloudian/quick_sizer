@@ -348,6 +348,8 @@ export function parsePrompt(input: string): ParsedPrompt {
     }],
     [new RegExp(`\\b(${READ_WORD}|${WRITE_WORD})\\s*(?:throughput|speed|bandwidth|performance|rate)?\\s*(?:of|at|:|=|is|to|around|about|~|needs?\\s+to\\s+be|should\\s+be|must\\s+be)?\\s*(?:at\\s+least\\s+|>\\s*|~\\s*)?${NUM}\\s*(gbs)?`), (m) => {
       if (!m[3] && !hasGbs) return false;
+      // "20 GB/s read 10 GB/s write": this "read" belongs to the 20 before it, not the 10 after.
+      if (new RegExp(`${NUM}\\s*gbs\\s*(?:of\\s+)?$`).test(before(m.index, 24))) return false;
       if (is(WORDS.read, m[1])) p.read = Number(m[2]);
       else p.write = Number(m[2]);
     }],

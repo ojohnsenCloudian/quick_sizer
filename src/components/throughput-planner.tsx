@@ -6,6 +6,11 @@ import { ArrowRightIcon, GaugeIcon, ShieldCheckIcon, SparkleIcon } from "lucide-
 
 import { cn } from "@/lib/utils";
 import { PresentButton, throughputContext } from "@/components/presentation-view";
+import { CompareAll, PicksLayout } from "@/components/picks-layout";
+import { Term } from "@/components/term";
+import { andList, sizingSummary } from "@/lib/plain-summary";
+import { FAMILY_HINTS, SITE_HINTS } from "@/lib/glossary";
+import { rateForWindow, roundRateUp, type AmountUnit } from "@/lib/helpers";
 import { useTrackSizing } from "@/lib/track";
 import { LicenseBadge, NumberField, PerfDisclaimer, WarningBox } from "@/components/sizer-ui";
 import { usePerfMode } from "@/components/feature-flags";
@@ -35,8 +40,10 @@ import {
   DEFAULT_TP_QUERY,
   HEADROOM_CHOICES,
   LIMIT_LABELS,
+  type Limit,
   type MediaChoice,
   type ThroughputOption,
+  type TpPickKey,
   type ThroughputQuery,
 } from "@/lib/throughput-planner";
 
@@ -53,7 +60,26 @@ const MEDIA_LABELS: Record<MediaChoice, string> = { any: "Any", hdd: "HDD", flas
 const SORT_KEYS: SortKey[] = ["nodes", "raw", "resilient"];
 const TABLE_ROWS = 10;
 const TABLE_COLS = "grid-cols-[minmax(0,1.15fr)_56px_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1fr)_56px]";
-const BEST_COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
+const WHY: Record<TpPickKey, string> = {
+  nodes: "needs the fewest servers",
+  hdd: "is the smallest HDD cluster that gets there (HDD gives far more space per server)",
+  flash: "is the smallest flash cluster that gets there (flash gives far more speed per server)",
+  resilient: "survives the most failures without many more servers",
+};
+
+const LIMIT_WHY: Record<Limit, string> = {
+  read: "the read speed you need",
+  write: "the write speed you need",
+  capacity: "the usable space you asked for",
+  minimum: "the minimum the protection scheme needs",
+};
+
+const EXAMPLES: { label: string; hint: string; read: number; write: number; media: MediaChoice }[] = [
+  { label: "Nightly backups", hint: "Write 200 TB in an 8-hour window, about 7 GB/s", read: 0, write: 7, media: "hdd" },
+  { label: "Fast restores", hint: "Read 100 TB back in 4 hours, about 7 GB/s, while backups write 3 GB/s", read: 7, write: 3, media: "hdd" },
+  { label: "Media streaming", hint: "Mostly reads: 20 GB/s read, 2 GB/s write", read: 20, write: 2, media: "any" },
+  { label: "AI training", hint: "Heavy reads: 50 GB/s read, 10 GB/s write, on flash", read: 50, write: 10, media: "flash" },
+];
 const READ_COLOR = "bg-viz-navy";
 const WRITE_COLOR = "bg-viz-lime";
 
@@ -209,6 +235,84 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
     ? "Enter the read and write throughput you need, or pick a quick target, and we'll try every appliance, drive layout and protection scheme."
     : `No configuration is estimated to meet this within ${MAX_NODES.toLocaleString()} nodes with these constraints. Try fewer restrictions, or flash for high throughput.`;
   const rows = showAll ? sorted : sorted.slice(0, TABLE_ROWS);
+  const needText = andList([q.read > 0 ? `${nf(q.read, 1)} GB/s read` : "", q.write > 0 ? `${nf(q.write, 1)} GB/s write` : ""].filter(Boolean));
+
+  const whyText = (o: ThroughputOption, keys: TpPickKey[]) =>
+    `Of the ${options.length} clusters estimated to reach ${needText}, this one ${andList(keys.map((k) => WHY[k]))}. ` +
+    `Its server count is set by ${LIMIT_WHY[o.limit]}. It is estimated at ${formatGBps(o.perf.read)} read and ${formatGBps(o.perf.write)} write ` +
+    `over ${TRANSPORT_LABELS[o.perf.transport]}, with ${fmt(o.result.netUsableBytes)} of usable space. Estimates, not guarantees.`;
+
+  const pickCard = (o: ThroughputOption, keys: TpPickKey[]) => (
+      <article
+        key={o.key}
+        className="flex min-w-0 flex-col gap-3.5 rounded-2xl border-[1.5px] border-brand/60 bg-card px-4 py-[18px] sm:px-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] animate-in fade-in slide-in-from-bottom-1 duration-200"
+      >
+        <div className="flex flex-wrap gap-1.5">
+          {keys.map((k) => (
+            <span
+              key={k}
+              className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-[9px] text-[11px] font-bold text-brand-ink-strong"
+            >
+              <SparkleIcon className="size-[11px]" strokeWidth={2.5} />
+              {TP_PICK_LABELS[k]}
+            </span>
+          ))}
+          <LimitChip o={o} />
+        </div>
+        <div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-[34px] font-semibold leading-9 tracking-[-0.03em] tabular-nums">{o.input.nodes}</span>
+            <span className="text-sm font-semibold">nodes</span>
+          </div>
+          <div className="text-xs text-muted-foreground">{perSite(o)}</div>
+          <div className="mt-1.5 font-semibold">{hardwareLine(o)}</div>
+          <div className="text-[13px] text-muted-foreground">{o.scheme}</div>
+        </div>
+        <div className="flex flex-col gap-2.5" title={perfBasisNote(o.perf)}>
+          <Meter label="Est. read" value={o.perf.read} need={needRead} color={READ_COLOR} thick />
+          <Meter label="Est. write" value={o.perf.write} need={needWrite} color={WRITE_COLOR} thick />
+          {o.perf.alt && (
+            <div className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+              <span>
+                Est. over {TRANSPORT_LABELS[o.perf.alt.transport].replace("S3 over ", "")}
+                {o.perf.alt.derived && "*"}
+              </span>
+              <span>
+                R <span className="font-semibold text-foreground">{formatGBps(o.perf.alt.read)}</span> · W{" "}
+                <span className="font-semibold text-foreground">{formatGBps(o.perf.alt.write)}</span>
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex justify-between text-xs text-muted-foreground">
+            <span>Net usable</span>
+            <span className="font-semibold text-foreground tabular-nums">{fmt(o.result.netUsableBytes)}</span>
+          </div>
+          <LicenseBadge bytes={o.result.netUsableBytes} />
+        </div>
+        <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-ink-soft">
+          <ShieldCheckIcon className="size-3.5 shrink-0 text-brand-ink" />
+          {toleranceText(o)}
+        </div>
+        <p className="text-xs leading-4 text-muted-foreground">{TP_PICK_HINTS[keys[0]]}</p>
+        <div className="mt-auto flex flex-wrap gap-2">
+          <Link
+            href={sizerHref(o)}
+            scroll={false}
+            onClick={openOption}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
+          >
+            Use this <ArrowRightIcon className="size-4" />
+          </Link>
+          <PresentButton
+            what={{ kind: "sizing", input: o.input, perf: o.perf, context: throughputContext(q) }}
+            unit={capUnit}
+            className="flex-1"
+          />
+        </div>
+      </article>
+  );
   const heroField =
     "h-[64px] w-[120px] rounded-[14px] border-white/[0.18] bg-white/[0.08] px-4 text-[36px] font-semibold tracking-[-0.03em] text-white shadow-none placeholder:text-white/30 focus:border-brand focus:ring-brand/30 sm:w-[150px]";
 
@@ -221,7 +325,9 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
           <div className="text-[13px] text-white/65">I need</div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
             <NumberField min={0} step="any" placeholder="10" value={q.read} onChange={(read) => update({ read: Math.max(0, read) })} className={heroField} aria-label="Read throughput, GB/s" />
-            <span className="whitespace-nowrap text-[20px] font-semibold tracking-[-0.02em]">GB/s read</span>
+            <span className="whitespace-nowrap text-[20px] font-semibold tracking-[-0.02em]">
+              GB/s <Term k="throughput" tone="dark">read</Term>
+            </span>
             <span className="text-white/40">and</span>
             <NumberField min={0} step="any" placeholder="5" value={q.write} onChange={(write) => update({ write: Math.max(0, write) })} className={heroField} aria-label="Write throughput, GB/s" />
             <span className="whitespace-nowrap text-[20px] font-semibold tracking-[-0.02em]">GB/s write</span>
@@ -274,6 +380,21 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
               );
             })}
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-white/55">Examples</span>
+            {EXAMPLES.map((e) => (
+              <button
+                key={e.label}
+                type="button"
+                title={e.hint}
+                onClick={() => update({ read: e.read, write: e.write, media: e.media, formFactor: "any", driveSize: 0 })}
+                className="h-7 whitespace-nowrap rounded-full border border-white/20 px-3 text-xs font-semibold text-white/75 transition-colors hover:border-brand hover:text-white"
+              >
+                {e.label}
+              </button>
+            ))}
+          </div>
+          <WindowHelper onUse={(dir, rate) => update(dir === "write" ? { write: rate } : { read: rate })} />
         </div>
         <div className="relative flex min-w-0 flex-col gap-1.5 lg:min-w-[240px] lg:items-end lg:text-right">
           {options.length > 0 ? (
@@ -282,7 +403,7 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
               <div className="text-[44px] font-semibold leading-[48px] tracking-[-0.035em] tabular-nums">{options.length}</div>
               <div className="max-w-[260px] text-pretty text-[13px] text-white/65">
                 From {Math.min(...nodeCounts)} to {Math.max(...nodeCounts)} nodes
-                {mediaCount > 1 ? ", HDD and flash" : ""}. {picks} below; the full list follows.
+                {mediaCount > 1 ? ", HDD and flash" : ""}. Our recommendation is below, then {picks === "One pick" ? "the full list" : "other good options"}.
               </div>
             </>
           ) : (
@@ -307,7 +428,9 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
             </button>
           </div>
           <div className="flex flex-col gap-2">
-            <div className="text-[13px] font-medium">Protocol</div>
+            <div className="flex items-center gap-1.5 text-[13px] font-medium">
+              Protocol <Term k="transport" />
+            </div>
             <Seg options={["tcp", "rdma"] as PerfTransport[]} value={q.transport} onChange={(transport) => update({ transport })} label={(t) => TRANSPORT_LABELS[t]} />
             {q.transport === "rdma" && (
               <span className="text-xs leading-4 text-muted-foreground">
@@ -316,8 +439,9 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
             )}
           </div>
           <div className="flex flex-col gap-2">
-            <div className="text-[13px] font-medium">
+            <div className="flex items-center gap-1.5 text-[13px] font-medium">
               Headroom <span className="font-normal text-muted-foreground">· on top of the need</span>
+              <Term k="headroom" />
             </div>
             <div className="grid grid-cols-4 gap-1">
               {HEADROOM_CHOICES.map((h) => (
@@ -328,8 +452,9 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
             </div>
           </div>
           <div className="flex flex-col gap-2">
-            <div className="text-[13px] font-medium">
-              Data centers <span className="font-normal text-muted-foreground">· same nodes per site</span>
+            <div className="flex items-center gap-1.5 text-[13px] font-medium">
+              Sites <span className="font-normal text-muted-foreground">· data centers</span>
+              <Term k="sites" />
             </div>
             <div className="grid grid-cols-4 gap-1">
               {([1, 2, 3, 4] as DcCount[]).map((v) => (
@@ -345,11 +470,17 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
                 </button>
               ))}
             </div>
+            <p className="text-xs leading-4 text-muted-foreground">{SITE_HINTS[q.dc]}</p>
           </div>
           <div className="flex flex-col gap-2">
-            <div className="text-[13px] font-medium">Protection</div>
+            <div className="flex items-center gap-1.5 text-[13px] font-medium">
+              Protection <Term k={q.family === "rf" ? "rf" : "ec"} />
+            </div>
             {families.length > 1 ? (
-              <Seg options={families} value={q.family} onChange={(family) => update({ family })} label={(f) => FAMILY_LABELS[f]} />
+              <>
+                <Seg options={families} value={q.family} onChange={(family) => update({ family })} label={(f) => FAMILY_LABELS[f]} />
+                <p className="text-xs leading-4 text-muted-foreground">{FAMILY_HINTS[q.family]}</p>
+              </>
             ) : (
               <div className="rounded-lg bg-muted px-2.5 py-2 text-xs text-muted-foreground">Erasure coding spread across all {q.dc} sites.</div>
             )}
@@ -382,7 +513,9 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
               <GaugeIcon className="size-3" />
               {perfMode === "policy" ? "Writes scaled by policy" : "Figures as measured"}
             </span>
-            <span>Every option keeps one spare node per site for rebuilds and survives at least two node failures.</span>
+            <span>
+              Every option keeps one <Term k="spare">spare node</Term> per site for rebuilds and survives at least two node failures.
+            </span>
           </div>
         </aside>
 
@@ -397,81 +530,15 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
           ) : (
             <>
               <PerfDisclaimer />
-              <div className={cn("grid gap-3", BEST_COLS[best.length])}>
-                {best.map(({ option: o, keys }) => (
-                  <article
-                    key={o.key}
-                    className="flex min-w-0 flex-col gap-3.5 rounded-2xl border-[1.5px] border-brand/60 bg-card px-4 py-[18px] sm:px-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] animate-in fade-in slide-in-from-bottom-1 duration-200"
-                  >
-                    <div className="flex flex-wrap gap-1.5">
-                      {keys.map((k) => (
-                        <span
-                          key={k}
-                          className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-[9px] text-[11px] font-bold text-brand-ink-strong"
-                        >
-                          <SparkleIcon className="size-[11px]" strokeWidth={2.5} />
-                          {TP_PICK_LABELS[k]}
-                        </span>
-                      ))}
-                      <LimitChip o={o} />
-                    </div>
-                    <div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-[34px] font-semibold leading-9 tracking-[-0.03em] tabular-nums">{o.input.nodes}</span>
-                        <span className="text-sm font-semibold">nodes</span>
-                      </div>
-                      <div className="text-xs text-muted-foreground">{perSite(o)}</div>
-                      <div className="mt-1.5 font-semibold">{hardwareLine(o)}</div>
-                      <div className="text-[13px] text-muted-foreground">{o.scheme}</div>
-                    </div>
-                    <div className="flex flex-col gap-2.5" title={perfBasisNote(o.perf)}>
-                      <Meter label="Est. read" value={o.perf.read} need={needRead} color={READ_COLOR} thick />
-                      <Meter label="Est. write" value={o.perf.write} need={needWrite} color={WRITE_COLOR} thick />
-                      {o.perf.alt && (
-                        <div className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-                          <span>
-                            Est. over {TRANSPORT_LABELS[o.perf.alt.transport].replace("S3 over ", "")}
-                            {o.perf.alt.derived && "*"}
-                          </span>
-                          <span>
-                            R <span className="font-semibold text-foreground">{formatGBps(o.perf.alt.read)}</span> · W{" "}
-                            <span className="font-semibold text-foreground">{formatGBps(o.perf.alt.write)}</span>
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>Net usable</span>
-                        <span className="font-semibold text-foreground tabular-nums">{fmt(o.result.netUsableBytes)}</span>
-                      </div>
-                      <LicenseBadge bytes={o.result.netUsableBytes} />
-                    </div>
-                    <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-ink-soft">
-                      <ShieldCheckIcon className="size-3.5 shrink-0 text-brand-ink" />
-                      {toleranceText(o)}
-                    </div>
-                    <p className="text-xs leading-4 text-muted-foreground">{TP_PICK_HINTS[keys[0]]}</p>
-                    <div className="mt-auto flex flex-wrap gap-2">
-                      <Link
-                        href={sizerHref(o)}
-                        scroll={false}
-                        onClick={openOption}
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
-                      >
-                        Use this <ArrowRightIcon className="size-4" />
-                      </Link>
-                      <PresentButton
-                        what={{ kind: "sizing", input: o.input, perf: o.perf, context: throughputContext(q) }}
-                        unit={capUnit}
-                        className="flex-1"
-                      />
-                    </div>
-                  </article>
-                ))}
-              </div>
+              <PicksLayout
+                picks={best}
+                card={pickCard}
+                why={whyText(best[0].option, best[0].keys)}
+                summary={sizingSummary(best[0].option.input, best[0].option.result, capUnit, best[0].option.perf)}
+              />
 
               <section className="flex flex-col gap-3">
+                <CompareAll count={options.length}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="font-semibold">
                     All {options.length} options <span className="font-normal text-muted-foreground">· fill = estimate, line = need</span>
@@ -557,6 +624,7 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
                     {showAll ? "Show fewer" : `Show all ${sorted.length} options`}
                   </button>
                 )}
+                </CompareAll>
                 <p className="text-xs leading-4 text-muted-foreground">
                   Throughput is an estimate of client S3 throughput from tested nodes, not a guarantee, shown for the chosen protocol with the other one beneath:
                   HDD from 1U 12-drive and 4U 45-drive tests over S3 over TCP (*HDD over RDMA is derived from the flash uplift);
@@ -575,6 +643,67 @@ export function ThroughputPlanner({ initial }: { initial: ThroughputQuery }) {
             </>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** "Work it out from a time window": an amount of data moved in some hours, as a GB/s target. */
+function WindowHelper({ onUse }: { onUse: (dir: "read" | "write", rate: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(200);
+  const [unit, setUnit] = useState<AmountUnit>("TB");
+  const [hours, setHours] = useState(8);
+  const [dir, setDir] = useState<"read" | "write">("write");
+  const rate = roundRateUp(rateForWindow(amount, unit, hours));
+  const field =
+    "h-9 w-[76px] rounded-lg border-white/[0.18] bg-white/[0.08] px-2.5 text-center text-base font-semibold text-white shadow-none focus:border-brand focus:ring-brand/30";
+  const pill = (on: boolean) => cn("h-8 rounded-md px-2.5 text-xs font-bold", on ? "bg-brand text-brand-foreground" : "text-white/75 hover:text-white");
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="w-fit text-left text-xs font-medium text-white/75 underline underline-offset-2 hover:text-white">
+        Not sure what speed you need? Work it out from a backup or restore window
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2.5 rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-3 animate-in fade-in slide-in-from-bottom-1 duration-200">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-white/80">
+        <div className="flex gap-0.5 rounded-lg bg-white/10 p-0.5" role="group" aria-label="Direction">
+          <button type="button" aria-pressed={dir === "write"} onClick={() => setDir("write")} className={pill(dir === "write")}>
+            Write (backup, ingest)
+          </button>
+          <button type="button" aria-pressed={dir === "read"} onClick={() => setDir("read")} className={pill(dir === "read")}>
+            Read (restore, analytics)
+          </button>
+        </div>
+        <NumberField min={0} step="any" value={amount} onChange={setAmount} aria-label="Amount of data" className={field} />
+        <div className="flex gap-0.5 rounded-lg bg-white/10 p-0.5">
+          {(["TB", "PB"] as AmountUnit[]).map((u) => (
+            <button key={u} type="button" aria-pressed={unit === u} onClick={() => setUnit(u)} className={pill(unit === u)}>
+              {u}
+            </button>
+          ))}
+        </div>
+        <span>in</span>
+        <NumberField min={0} step="any" value={hours} onChange={setHours} aria-label="Hours" className={field} />
+        <span>hours</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm text-white/80">
+          That needs about <strong className="font-semibold text-white">{rate.toLocaleString("en-US")} GB/s</strong> of {dir === "write" ? "writes" : "reads"}
+        </span>
+        <button
+          type="button"
+          disabled={!(rate > 0)}
+          onClick={() => onUse(dir, rate)}
+          className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-xs font-bold text-brand-foreground transition-colors hover:bg-brand/85 disabled:opacity-50"
+        >
+          Use as {dir} target
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="text-xs font-medium text-white/60 underline underline-offset-2 hover:text-white">
+          Close
+        </button>
       </div>
     </div>
   );

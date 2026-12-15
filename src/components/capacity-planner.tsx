@@ -7,6 +7,11 @@ import { ArrowRightIcon, ShieldCheckIcon, SparkleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { PresentButton, capacityContext } from "@/components/presentation-view";
+import { CompareAll, PicksLayout } from "@/components/picks-layout";
+import { Term } from "@/components/term";
+import { andList, sizingSummary } from "@/lib/plain-summary";
+import { FAMILY_HINTS, SITE_HINTS } from "@/lib/glossary";
+import { grownCapacity, tidyUp } from "@/lib/helpers";
 import { useTrackSizing } from "@/lib/track";
 import { LicenseBadge, NumberField, PerfDisclaimer, ThroughputBadge, WarningBox } from "@/components/sizer-ui";
 import { usePerfMode } from "@/components/feature-flags";
@@ -91,7 +96,87 @@ const MEDIA_LABELS: Record<DriveMedia, string> = { hdd: "HDD", flash: "Flash" };
 const SORT_KEYS: SortKey[] = ["nodes", "raw", "resilient"];
 const TABLE_ROWS = 10;
 const TABLE_COLS = "grid-cols-[minmax(0,1.1fr)_56px_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_56px]";
-const BEST_COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
+const WHY: Record<SortKey, string> = {
+  nodes: "needs the fewest servers, which keeps rack space, power and network ports down",
+  raw: "buys the least raw disk to reach your target",
+  resilient: "survives the most failures without buying much more disk",
+};
+
+const EXAMPLES: { label: string; hint: string; target: number; unit: TargetUnit; dc: DcCount; media: DriveMedia }[] = [
+  { label: "Backup repository", hint: "500 TB on one site, HDD", target: 500, unit: "TB", dc: 1, media: "hdd" },
+  { label: "Video archive", hint: "2 PB on one site, HDD", target: 2, unit: "PB", dc: 1, media: "hdd" },
+  { label: "Survive a site loss", hint: "1 PB across two sites, HDD", target: 1, unit: "PB", dc: 2, media: "hdd" },
+  { label: "AI data lake", hint: "1 PB on one site, flash", target: 1, unit: "PB", dc: 1, media: "flash" },
+];
+
+/** "Not sure how much you need?": today's data plus yearly growth, turned into a target. */
+function GrowthHelper({ onUse }: { onUse: (target: number, unit: TargetUnit) => void }) {
+  const [open, setOpen] = useState(false);
+  const [today, setToday] = useState(300);
+  const [unit, setUnit] = useState<TargetUnit>("TB");
+  const [growth, setGrowth] = useState(30);
+  const [years, setYears] = useState(3);
+  const target = tidyUp(grownCapacity(today, growth, years));
+  const field =
+    "h-9 w-[76px] rounded-lg border-white/[0.18] bg-white/[0.08] px-2.5 text-center text-base font-semibold text-white shadow-none focus:border-brand focus:ring-brand/30";
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="w-fit text-left text-xs font-medium text-white/75 underline underline-offset-2 hover:text-white"
+      >
+        Not sure how much you need? Work it out from the data you have today
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2.5 rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-3 animate-in fade-in slide-in-from-bottom-1 duration-200">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-white/80">
+        <span>I have</span>
+        <NumberField min={0} step="any" value={today} onChange={setToday} aria-label="Data today" className={field} />
+        <div className="flex gap-0.5 rounded-lg bg-white/10 p-0.5">
+          {TARGET_UNITS.map((u) => (
+            <button
+              key={u}
+              type="button"
+              aria-pressed={unit === u}
+              onClick={() => setUnit(u)}
+              className={cn("h-8 rounded-md px-2 text-xs font-bold", unit === u ? "bg-brand text-brand-foreground" : "text-white/75 hover:text-white")}
+            >
+              {u}
+            </button>
+          ))}
+        </div>
+        <span>today, growing</span>
+        <NumberField min={0} step="any" value={growth} onChange={setGrowth} aria-label="Growth per year, percent" className={field} />
+        <span>% a year, for</span>
+        <NumberField min={0} step="1" value={years} onChange={setYears} aria-label="Years to plan for" className={field} />
+        <span>years</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm text-white/80">
+          You will need about{" "}
+          <strong className="font-semibold text-white">
+            {target.toLocaleString("en-US")} {unit}
+          </strong>
+          {growth > 0 && years > 0 ? "" : " (no growth)"}
+        </span>
+        <button
+          type="button"
+          disabled={!(target > 0)}
+          onClick={() => onUse(target, unit)}
+          className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-xs font-bold text-brand-foreground transition-colors hover:bg-brand/85 disabled:opacity-50"
+        >
+          Size for {target.toLocaleString("en-US")} {unit}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="text-xs font-medium text-white/60 underline underline-offset-2 hover:text-white">
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Light segmented control used in the Constraints rail and the sort switch. */
 function Seg<T extends string>({
@@ -222,6 +307,89 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
       : `No configuration reaches ${q.target} ${q.unit} within ${MAX_NODES.toLocaleString()} nodes with these constraints. Try larger drives, a denser chassis or fewer restrictions.`;
   const rows = showAll ? sorted : sorted.slice(0, TABLE_ROWS);
 
+  const whyText = (o: PlanOption, keys: SortKey[]) =>
+    `Of the ${options.length} ways to reach ${q.target} ${q.unit}, this one ${andList(keys.map((k) => WHY[k]))}. ` +
+    `It gives ${fmt(o.result.netUsableBytes)} of usable space, ${Math.max(0, Math.round(o.overshoot * 100))}% above your target, ` +
+    `and keeps a spare server at each site for repairs.`;
+
+  const pickCard = (o: PlanOption, keys: SortKey[]) => (
+      <article
+        key={o.key}
+        className="flex min-w-0 flex-col gap-3.5 rounded-2xl border-[1.5px] border-brand/60 bg-card px-4 py-[18px] sm:px-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] animate-in fade-in slide-in-from-bottom-1 duration-200"
+      >
+        <div className="flex flex-wrap gap-1.5">
+          {keys.map((k) => (
+            <span
+              key={k}
+              className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-[9px] text-[11px] font-bold text-brand-ink-strong"
+            >
+              <SparkleIcon className="size-[11px]" strokeWidth={2.5} />
+              {SORT_LABELS[k]}
+            </span>
+          ))}
+        </div>
+        <div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-[34px] font-semibold leading-9 tracking-[-0.03em] tabular-nums">{o.input.nodes}</span>
+            <span className="text-sm font-semibold">nodes</span>
+          </div>
+          <div className="text-xs text-muted-foreground">{perSite(o)}</div>
+          <div className="mt-1.5 font-semibold">{hardwareLine(o)}</div>
+          <div className="text-[13px] text-muted-foreground">{o.scheme}</div>
+        </div>
+        {/* node map: one box per site */}
+        <div className="flex gap-1.5" aria-hidden>
+          {Array.from({ length: o.result.dcCount }, (_, site) => (
+            <div key={site} className="flex min-h-[22px] flex-1 flex-wrap content-start gap-[3px] rounded-lg bg-muted p-1.5">
+              {Array.from({ length: Math.min(o.result.nodesPerDc, 48) }, (_, n) => (
+                <span key={n} className="size-[7px] rounded-[2px] bg-primary" />
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex justify-between text-xs text-muted-foreground">
+            <span>Net usable</span>
+            <span className="font-semibold text-foreground tabular-nums">
+              {fmt(o.result.netUsableBytes)}{" "}
+              <span className="font-medium text-brand-ink">+{Math.round(o.overshoot * 100)}%</span>
+            </span>
+          </div>
+          <TargetBar o={o} maxRaw={maxRaw} need={need} thick />
+          <div className="flex justify-between gap-2 text-[11px] text-muted-foreground">
+            <span>
+              raw {fmt(o.result.rawBytes)} · {Math.round(o.result.efficiency * 1000) / 10}% efficient
+            </span>
+            <span className="whitespace-nowrap">│ target</span>
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            <LicenseBadge bytes={o.result.netUsableBytes} />
+            <ThroughputBadge estimate={perfOf(o)} />
+          </div>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-ink-soft">
+          <ShieldCheckIcon className="size-3.5 shrink-0 text-brand-ink" />
+          {toleranceText(o)}
+        </div>
+        <p className="text-xs leading-4 text-muted-foreground">{SORT_HINTS[keys[0]]}</p>
+        <div className="mt-auto flex flex-wrap gap-2">
+          <Link
+            href={sizerHref(o)}
+            scroll={false}
+            onClick={openOption}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
+          >
+            Use this <ArrowRightIcon className="size-4" />
+          </Link>
+          <PresentButton
+            what={{ kind: "sizing", input: o.input, perf: perfOf(o), context: capacityContext(q) }}
+            unit={unit}
+            className="flex-1"
+          />
+        </div>
+      </article>
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4">
@@ -257,7 +425,9 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                   </button>
                 ))}
               </div>
-              <span className="whitespace-nowrap text-[22px] font-semibold tracking-[-0.02em]">of usable capacity</span>
+              <span className="whitespace-nowrap text-[22px] font-semibold tracking-[-0.02em]">
+                of <Term k="usable" tone="dark">usable capacity</Term>
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-white/55">Quick targets</span>
@@ -278,6 +448,21 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                 );
               })}
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-white/55">Examples</span>
+              {EXAMPLES.map((e) => (
+                <button
+                  key={e.label}
+                  type="button"
+                  title={e.hint}
+                  onClick={() => update({ target: e.target, unit: e.unit, dc: e.dc, media: e.media, family: "any", formFactor: "any", driveSize: 0 })}
+                  className="h-7 whitespace-nowrap rounded-full border border-white/20 px-3 text-xs font-semibold text-white/75 transition-colors hover:border-brand hover:text-white"
+                >
+                  {e.label}
+                </button>
+              ))}
+            </div>
+            <GrowthHelper onUse={(target, unit) => update({ target, unit })} />
           </div>
           <div className="relative flex min-w-0 flex-col gap-1.5 lg:min-w-[240px] lg:items-end lg:text-right">
             {options.length > 0 ? (
@@ -286,7 +471,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                 <div className="text-[44px] font-semibold leading-[48px] tracking-[-0.035em] tabular-nums">{options.length}</div>
                 <div className="max-w-[260px] text-pretty text-[13px] text-white/65">
                   From {Math.min(...nodeCounts)} to {Math.max(...nodeCounts)} nodes across {modelCount} hardware{" "}
-                  {modelCount === 1 ? "model" : "models"}. {picks} below; the full list follows.
+                  {modelCount === 1 ? "model" : "models"}. Our recommendation is below, then {picks === "One pick" ? "the full list" : "other good options"}.
                 </div>
               </>
             ) : (
@@ -312,8 +497,9 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
             </button>
           </div>
           <div className="flex flex-col gap-2">
-            <div className="text-[13px] font-medium">
-              Data centers <span className="font-normal text-muted-foreground">· same nodes per site</span>
+            <div className="flex items-center gap-1.5 text-[13px] font-medium">
+              Sites <span className="font-normal text-muted-foreground">· data centers</span>
+              <Term k="sites" />
             </div>
             <div className="grid grid-cols-4 gap-1">
               {([1, 2, 3, 4] as DcCount[]).map((v) => (
@@ -329,11 +515,17 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                 </button>
               ))}
             </div>
+            <p className="text-xs leading-4 text-muted-foreground">{SITE_HINTS[q.dc]}</p>
           </div>
           <div className="flex flex-col gap-2">
-            <div className="text-[13px] font-medium">Protection</div>
+            <div className="flex items-center gap-1.5 text-[13px] font-medium">
+              Protection <Term k={q.family === "rf" ? "rf" : "ec"} />
+            </div>
             {families.length > 1 ? (
-              <Seg options={families} value={q.family} onChange={(family) => update({ family })} label={(f) => FAMILY_LABELS[f]} />
+              <>
+                <Seg options={families} value={q.family} onChange={(family) => update({ family })} label={(f) => FAMILY_LABELS[f]} />
+                <p className="text-xs leading-4 text-muted-foreground">{FAMILY_HINTS[q.family]}</p>
+              </>
             ) : (
               <div className="rounded-lg bg-muted px-2.5 py-2 text-xs text-muted-foreground">
                 Erasure coding spread across all {q.dc} sites.
@@ -369,7 +561,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
             </div>
           </div>
           <p className="border-t border-border pt-3 text-xs leading-4 text-muted-foreground">
-            Every option keeps one spare node per site for rebuilds and survives at least two node failures.
+            Every option keeps one <Term k="spare">spare node</Term> per site for rebuilds and survives at least two node failures.
           </p>
         </aside>
 
@@ -383,87 +575,15 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
             <WarningBox>{emptyText}</WarningBox>
           ) : (
             <>
-              <div className={cn("grid grid-cols-1 gap-3", BEST_COLS[best.length])}>
-                {best.map(({ option: o, keys }) => (
-                  <article
-                    key={o.key}
-                    className="flex min-w-0 flex-col gap-3.5 rounded-2xl border-[1.5px] border-brand/60 bg-card px-4 py-[18px] sm:px-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] animate-in fade-in slide-in-from-bottom-1 duration-200"
-                  >
-                    <div className="flex flex-wrap gap-1.5">
-                      {keys.map((k) => (
-                        <span
-                          key={k}
-                          className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-brand/25 px-[9px] text-[11px] font-bold text-brand-ink-strong"
-                        >
-                          <SparkleIcon className="size-[11px]" strokeWidth={2.5} />
-                          {SORT_LABELS[k]}
-                        </span>
-                      ))}
-                    </div>
-                    <div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-[34px] font-semibold leading-9 tracking-[-0.03em] tabular-nums">{o.input.nodes}</span>
-                        <span className="text-sm font-semibold">nodes</span>
-                      </div>
-                      <div className="text-xs text-muted-foreground">{perSite(o)}</div>
-                      <div className="mt-1.5 font-semibold">{hardwareLine(o)}</div>
-                      <div className="text-[13px] text-muted-foreground">{o.scheme}</div>
-                    </div>
-                    {/* node map: one box per site */}
-                    <div className="flex gap-1.5" aria-hidden>
-                      {Array.from({ length: o.result.dcCount }, (_, site) => (
-                        <div key={site} className="flex min-h-[22px] flex-1 flex-wrap content-start gap-[3px] rounded-lg bg-muted p-1.5">
-                          {Array.from({ length: Math.min(o.result.nodesPerDc, 48) }, (_, n) => (
-                            <span key={n} className="size-[7px] rounded-[2px] bg-primary" />
-                          ))}
-                        </div>
-                      ))}
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>Net usable</span>
-                        <span className="font-semibold text-foreground tabular-nums">
-                          {fmt(o.result.netUsableBytes)}{" "}
-                          <span className="font-medium text-brand-ink">+{Math.round(o.overshoot * 100)}%</span>
-                        </span>
-                      </div>
-                      <TargetBar o={o} maxRaw={maxRaw} need={need} thick />
-                      <div className="flex justify-between gap-2 text-[11px] text-muted-foreground">
-                        <span>
-                          raw {fmt(o.result.rawBytes)} · {Math.round(o.result.efficiency * 1000) / 10}% efficient
-                        </span>
-                        <span className="whitespace-nowrap">│ target</span>
-                      </div>
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        <LicenseBadge bytes={o.result.netUsableBytes} />
-                        <ThroughputBadge estimate={perfOf(o)} />
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-ink-soft">
-                      <ShieldCheckIcon className="size-3.5 shrink-0 text-brand-ink" />
-                      {toleranceText(o)}
-                    </div>
-                    <p className="text-xs leading-4 text-muted-foreground">{SORT_HINTS[keys[0]]}</p>
-                    <div className="mt-auto flex flex-wrap gap-2">
-                      <Link
-                        href={sizerHref(o)}
-                        scroll={false}
-                        onClick={openOption}
-                        className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground transition-colors hover:bg-primary/85"
-                      >
-                        Use this <ArrowRightIcon className="size-4" />
-                      </Link>
-                      <PresentButton
-                        what={{ kind: "sizing", input: o.input, perf: perfOf(o), context: capacityContext(q) }}
-                        unit={unit}
-                        className="flex-1"
-                      />
-                    </div>
-                  </article>
-                ))}
-              </div>
+              <PicksLayout
+                picks={best}
+                card={pickCard}
+                why={whyText(best[0].option, best[0].keys)}
+                summary={sizingSummary(best[0].option.input, best[0].option.result, unit, perfOf(best[0].option))}
+              />
 
               <section className="flex flex-col gap-3">
+                <CompareAll count={options.length}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="font-semibold">
                     All {options.length} options{" "}
@@ -560,6 +680,7 @@ export function CapacityPlanner({ initial }: { initial: PlannerQuery }) {
                     {showAll ? "Show fewer" : `Show all ${sorted.length} options`}
                   </button>
                 )}
+                </CompareAll>
                 <PerfDisclaimer />
                 <p className="text-xs leading-4 text-muted-foreground">
                   Every option keeps one spare node per site for rebuilds and survives at least two node failures.

@@ -12,6 +12,7 @@ import { isPathEnabled } from "@/lib/feature-list";
 import { cleanCode, codeKind, formatCode } from "@/lib/code-format";
 import { handOffCode } from "@/lib/open-saved";
 import { ThemeCycleButton, ThemeToggle } from "@/components/theme-toggle";
+import { ChevronDownIcon } from "lucide-react";
 
 /** The Cloudian wordmark, with light lettering in dark mode. */
 function Logo({ className, priority }: { className: string; priority?: boolean }) {
@@ -46,16 +47,19 @@ const ALL_TOOLS = [
   },
   {
     label: "Hardware",
+    long: "Hardware guide",
     href: "/hardwarespec",
     desc: "Reference specs for HDD and all-flash nodes, ready to send into the sizer.",
   },
   {
     label: "KV cache",
+    long: "KV-cache explorer",
     href: "/kvcache",
     desc: "The S3 load a GPU inference deployment with KV-cache offload puts on HyperStore.",
   },
   {
     label: "MCP",
+    long: "Use from your AI assistant (MCP)",
     href: "/mcp",
     desc: "Connect Claude, ChatGPT or Claude Code and size clusters from inside the conversation.",
   },
@@ -65,7 +69,10 @@ const NO_TOOL_DESC = "Pick a tool, or read on below.";
 
 const HELP = { label: "Help", href: "/help" };
 
-type Tool = (typeof ALL_TOOLS)[number];
+type Tool = { label: string; long?: string; href: string; desc: string };
+
+/** The tools that always get a tab; the rest sit under "More" unless one of them is open. */
+const PRIMARY = new Set(["/new", "/smart", "/expansion", "/throughput"]);
 
 /** Which tool is active, and whether this page is headed by the big headline nav. */
 function routeInfo(pathname: string, tools: readonly Tool[]): { active: number; headline: boolean } {
@@ -86,8 +93,11 @@ function routeInfo(pathname: string, tools: readonly Tool[]): { active: number; 
 export function SiteNav() {
   const pathname = usePathname();
   const flags = useFeatures();
-  const tools = ALL_TOOLS.filter((t) => isPathEnabled(flags, t.href));
-  const { active, headline } = routeInfo(pathname, tools);
+  const all: Tool[] = ALL_TOOLS.filter((t) => isPathEnabled(flags, t.href));
+  const { active: activeAll, headline } = routeInfo(pathname, all);
+  const tools = all.filter((t, i) => PRIMARY.has(t.href) || i === activeAll);
+  const more = all.filter((t, i) => !PRIMARY.has(t.href) && i !== activeAll);
+  const active = activeAll >= 0 ? tools.indexOf(all[activeAll]) : -1;
   const sentinel = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
@@ -111,17 +121,18 @@ export function SiteNav() {
   }
 
   if (!headline) {
-    return <CompactBar tools={tools} active={active} pathname={pathname} className="sticky top-0" />;
+    return <CompactBar tools={tools} more={more} active={active} pathname={pathname} className="sticky top-0" />;
   }
 
   return (
     <>
       <header className="mx-auto w-full max-w-[1120px] px-4 pt-[18px] text-sm sm:px-6">
         <TopRow openSaved pathname={pathname} />
-        <Headline tools={tools} active={active} sentinel={sentinel} />
+        <Headline tools={tools} more={more} active={active} sentinel={sentinel} />
       </header>
       <CompactBar
         tools={tools}
+        more={more}
         active={active}
         pathname={pathname}
         hidden={!scrolled}
@@ -162,7 +173,17 @@ function TopRow({ openSaved, pathname }: { openSaved: boolean; pathname: string 
 
 // ── headline ─────────────────────────────────────────────────────────────────
 
-function Headline({ tools, active, sentinel }: { tools: readonly Tool[]; active: number; sentinel: React.RefObject<HTMLDivElement | null> }) {
+function Headline({
+  tools,
+  more,
+  active,
+  sentinel,
+}: {
+  tools: readonly Tool[];
+  more: readonly Tool[];
+  active: number;
+  sentinel: React.RefObject<HTMLDivElement | null>;
+}) {
   const { pos, linkRef } = useUnderline();
   const [hover, setHover] = useState<number | null>(null);
   const idx = hover ?? active;
@@ -171,10 +192,7 @@ function Headline({ tools, active, sentinel }: { tools: readonly Tool[]; active:
   return (
     <>
       <div ref={sentinel} className="relative mt-[22px]" onMouseLeave={() => setHover(null)}>
-        <nav
-          aria-label="Tools"
-          className="relative flex items-baseline gap-3.5 overflow-x-auto [scrollbar-width:none] sm:gap-7 md:gap-9"
-        >
+        <nav aria-label="Tools" className="relative flex flex-wrap items-baseline gap-x-3.5 sm:gap-x-7 md:gap-x-9">
           {tools.map((t, i) => (
             <Link
               key={t.href}
@@ -192,11 +210,12 @@ function Headline({ tools, active, sentinel }: { tools: readonly Tool[]; active:
               {t.label}
             </Link>
           ))}
+          <MoreMenu tools={more} variant="headline" />
           {underline && (
             <span
               aria-hidden
-              className="absolute bottom-0 z-10 h-1 rounded-sm bg-brand transition-[left,width] duration-[350ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
-              style={{ left: underline.left, width: underline.width }}
+              className="absolute z-10 h-1 rounded-sm bg-brand transition-[left,width,top] duration-[350ms] ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
+              style={{ left: underline.left, width: underline.width, top: underline.top + underline.height - 4 }}
             />
           )}
         </nav>
@@ -211,12 +230,14 @@ function Headline({ tools, active, sentinel }: { tools: readonly Tool[]; active:
 
 function CompactBar({
   tools,
+  more,
   active,
   pathname,
   hidden,
   className,
 }: {
   tools: readonly Tool[];
+  more: readonly Tool[];
   active: number;
   pathname: string;
   hidden?: boolean;
@@ -247,6 +268,7 @@ function CompactBar({
             </Link>
           ))}
         </nav>
+        <MoreMenu tools={more} variant="compact" />
         <div className="ml-auto flex items-center gap-1.5 text-[13px] font-medium">
           <OpenSaved variant="compact" />
           <Link
@@ -262,6 +284,66 @@ function CompactBar({
           <ThemeToggle size="sm" className="ml-1" />
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── more ─────────────────────────────────────────────────────────────────────
+
+/** "More ▾": the less-used tools, each with a line on what it does. */
+function MoreMenu({ tools, variant }: { tools: readonly Tool[]; variant: "headline" | "compact" }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (tools.length === 0) return null;
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          "flex items-center gap-1 whitespace-nowrap font-semibold outline-none transition-colors hover:text-foreground focus-visible:text-foreground",
+          variant === "headline"
+            ? "pb-3.5 text-[22px] leading-none tracking-[-0.035em] sm:text-[36px] md:text-[44px]"
+            : "h-12 shrink-0 text-sm",
+          variant === "headline" ? (open ? "text-foreground" : "text-headline-idle") : open ? "text-foreground" : "text-muted-foreground"
+        )}
+      >
+        More
+        <ChevronDownIcon className={cn("transition-transform", variant === "headline" ? "size-[0.6em]" : "size-4", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="More tools"
+          className="absolute right-0 top-full z-50 mt-1 flex w-[300px] max-w-[calc(100vw-32px)] flex-col gap-0.5 rounded-xl border border-border bg-card p-1.5 text-sm font-normal tracking-normal shadow-[0_8px_24px_rgb(0_0_0/0.1)] animate-in fade-in-0 slide-in-from-top-1 sm:left-0 sm:right-auto"
+        >
+          {tools.map((t) => (
+            <Link key={t.href} role="menuitem" href={t.href} onClick={() => setOpen(false)} className="flex flex-col gap-0.5 rounded-lg px-3 py-2 transition-colors hover:bg-muted">
+              <span className="font-semibold text-foreground">{t.long ?? t.label}</span>
+              <span className="text-xs leading-4 text-muted-foreground">{t.desc}</span>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
