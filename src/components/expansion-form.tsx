@@ -8,6 +8,7 @@ import { CheckIcon, InfoIcon, Link2Icon, RotateCcwIcon, TriangleAlertIcon } from
 import { cn } from "@/lib/utils";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
 import { loadConfigByCode } from "@/app/actions";
+import { cleanCode, codeKind, formatCode } from "@/lib/code-format";
 import { LicenseBadge, NumberField, ThroughputBadge, WarningBox } from "@/components/sizer-ui";
 import { formatGBps, perfBasisNote, PERF_ESTIMATE_LABEL } from "@/lib/performance";
 import { trackEvent, useTrackSizing } from "@/lib/track";
@@ -235,7 +236,7 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
   function loadSaved() {
     setLoadError(null);
     startLoad(async () => {
-      const res = await loadConfigByCode(code.trim());
+      const res = await loadConfigByCode(code);
       if (!res.ok) {
         setLoadError(res.error);
         return;
@@ -524,17 +525,19 @@ export function ExpansionForm({ initial }: { initial?: ExpansionPlan }) {
           <div className="flex items-center gap-2">
             <input
               autoFocus
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="6-digit code"
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={9}
+              placeholder="Code"
+              value={formatCode(code)}
+              onChange={(e) => setCode(cleanCode(e.target.value))}
               aria-label="Share or edit code of a saved sizing"
-              className="h-8 w-[130px] rounded-lg border border-border bg-card px-3 text-center font-mono text-[13px] tracking-[0.2em] outline-none focus:border-brand focus:ring-[3px] focus:ring-brand/30"
+              className="h-8 w-[140px] rounded-lg border border-border bg-card px-2 text-center font-mono text-[13px] tracking-[0.15em] outline-none focus:border-brand focus:ring-[3px] focus:ring-brand/30"
             />
             <button
               type="submit"
-              disabled={code.length !== 6 || isLoading}
+              disabled={!codeKind(code) || isLoading}
               className="h-8 rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/85 disabled:opacity-50"
             >
               {isLoading ? "Loading…" : "Load"}

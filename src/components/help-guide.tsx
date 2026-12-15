@@ -5,12 +5,20 @@ import Link from "next/link";
 import {
   ArrowLeftRightIcon,
   ArrowRightIcon,
+  CalculatorIcon,
+  DownloadIcon,
   DropletsIcon,
+  GaugeIcon,
   HardDriveIcon,
   InfoIcon,
   Link2Icon,
+  MessageSquareTextIcon,
+  PlugIcon,
+  ServerIcon,
   ShieldHalfIcon,
+  TrendingUpIcon,
   TriangleAlertIcon,
+  WifiOffIcon,
 } from "lucide-react";
 import {
   availableEcSchemes,
@@ -21,17 +29,22 @@ import {
   STOPWRITE_THRESHOLD_PCT,
 } from "@/lib/calculator";
 import { computeExpansion, EMPTY_PLAN } from "@/lib/expansion";
+import { PERF_DISCLAIMER } from "@/lib/performance";
+import { isPathEnabled } from "@/lib/feature-list";
 import { cn } from "@/lib/utils";
-import { useFeatures } from "@/components/feature-flags";
+import { useFeatures, usePerfMode } from "@/components/feature-flags";
 
 const TOC = [
   ["getting-started", "Getting started"],
+  ["sizer", "Using the sizer"],
+  ["results", "Reading the results"],
   ["calculation", "How capacity is calculated"],
   ["policies", "Protection policies"],
   ["ec-schemes", "Erasure coding schemes"],
   ["expansion", "Expanding a cluster"],
   ["save-share", "Saving & sharing"],
   ["units", "TB vs TiB"],
+  ["app", "App, offline & theme"],
 ] as const;
 
 const BODY = "text-ink-soft";
@@ -226,26 +239,63 @@ export function HelpGuide() {
           title="Getting started"
           intro={
             <>
-              Quick Sizer calculates the <strong>net writable storage</strong>{" "}of a Cloudian HyperStore cluster. Enter your
-              hardware, choose a data protection policy, and the result updates as you type. No login; when you&apos;re
-              happy, save to get a link and two 6-digit codes.
+              Quick Sizer calculates the <strong>net writable storage</strong>{" "}of a Cloudian HyperStore cluster, and helps
+              you plan expansions and throughput. No login: everything updates as you type, and you save only when you want
+              a link to share.
+            </>
+          }
+        >
+          <ToolCards />
+          <Callout>
+            The headline number is the capacity HyperStore will actually let you write to, after your protection policy and
+            the built-in stop-write threshold. If a policy you expect is missing, add nodes: every policy has a minimum node
+            count, and multi-site policies need the same number of nodes in every data center.
+          </Callout>
+        </Section>
+
+        <Section
+          id="sizer"
+          title="Using the sizer"
+          intro={
+            <>
+              The{" "}
+              <Link href="/new" className="font-semibold underline underline-offset-[3px]">
+                Size
+              </Link>{" "}
+              page has two starting points. <strong>Hardware</strong>{" "}works out the capacity of nodes you describe;{" "}
+              <strong>Capacity target</strong>{" "}works backwards from the capacity you need.
             </>
           }
         >
           <StepCards
             cols="lg:grid-cols-4"
             steps={[
-              ["Hardware", "Total nodes across all sites, data drives per node and drive size in TB or TiB. Raw capacity shows live."],
-              ["Protection", "Pick 1 to 4 data centers, then a policy. Only policies your node count supports are offered."],
-              ["Scheme", "Set the replica count, or pick a k+m preset (or custom). Badges show fragments and efficiency."],
-              ["Save", "Add notes, then save to get a link, a share code for viewers and an edit code for you."],
+              ["Hardware", "Total nodes across all sites, data drives per node and drive size in TB or TiB. Or pick a typical Cloudian node."],
+              ["Topology", "One to four data centers. Multi-site policies need the same number of nodes in every site."],
+              ["Protection", "Pick a policy, then the copies or a k+m scheme. Only what your node count supports is offered."],
+              ["Review", "Check the result, add notes, then save to get a link, a share code and an edit code."],
             ]}
           />
-          <Callout>
-            The headline number is the capacity HyperStore will actually let you write to, after your protection policy and
-            the built-in stop-write threshold. If a policy you expect is missing, add nodes: every policy has a minimum node
-            count, and multi-site policies need the same number of nodes in every data center.
-          </Callout>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            <Callout>
+              <strong>Manual or step by step.</strong>{" "}The Layout switch shows the four steps one at a time, or every setting
+              on one page. The sentence at the top (&quot;I have 9 nodes × 12 drives…&quot;) can be edited directly in both.
+            </Callout>
+            <Callout>
+              <strong>Capacity target.</strong>{" "}Enter the net usable capacity you need. The planner lists layouts of current
+              Cloudian nodes that reach it, sorted by fewest nodes, least raw capacity or most resilient. Narrow it by data
+              centers, protection, HDD or flash, chassis and drive size. Every option keeps one spare node per site for
+              rebuilds and survives at least two node failures.
+            </Callout>
+          </div>
+        </Section>
+
+        <Section
+          id="results"
+          title="Reading the results"
+          intro="The results panel follows every change. Three figures matter most."
+        >
+          <ResultsGuide />
         </Section>
 
         <Section id="calculation" title="How capacity is calculated" intro="Three steps, every time. Change the inputs to see them flow through.">
@@ -311,7 +361,8 @@ export function HelpGuide() {
             </Callout>
             <Callout tone="warn">
               <strong>Uneven nodes.</strong>{" "}If new nodes hold much less or much more than existing ones, some nodes reach the
-              stop-write line first. The calculator flags differences over 20% and suggests a rebalance window after adding.
+              stop-write line first. The calculator warns when new nodes hold over 20% less than existing ones, and suggests
+              a rebalance window when they hold over 50% more.
             </Callout>
           </div>
         </Section>
@@ -321,8 +372,8 @@ export function HelpGuide() {
           title="Saving & sharing"
           intro={
             <>
-              Saving creates a permanent link and two 6-digit codes. They are shown <strong>once</strong>; copy them before
-              closing the dialog.
+              Saving creates a permanent link, a 6-digit share code and a private edit code (like K7MQ-4QXZ). They are shown{" "}
+              <strong>once</strong>; copy them before closing the dialog.
             </>
           }
         >
@@ -350,15 +401,28 @@ export function HelpGuide() {
                 <span className="size-2 rounded-full bg-primary" />
                 Edit code
               </div>
-              <div className="font-mono text-[22px] tracking-[.18em]">731046</div>
+              <div className="font-mono text-[22px] tracking-[.12em]">K7MQ-4QXZ</div>
               <div className={cn("text-[13px] leading-[18px]", BODY)}>
-                Private. Opens the form pre-filled; changes save in place to the same link.
+                Private. Opens the form pre-filled; changes save in place to the same link. Older sizings have a 6-digit edit
+                code, which still works.
               </div>
             </div>
           </div>
           <Callout tone="warn">
             <strong>Save your codes.</strong>{" "}Once the dialog is closed they cannot be retrieved. If you lose the edit code,
             create a new sizing.
+          </Callout>
+          <StepCards
+            cols="lg:grid-cols-3"
+            steps={[
+              ["Open the link", "Enter the share code to view, or the edit code to change it. Changes save to the same link."],
+              ["Open by code", "Use “Open a saved sizing” on the home page or “Open saved” at the top of any page."],
+              ["Start an expansion", "On the Expand page, “Load as current cluster” takes either code and fills in today's cluster."],
+            ]}
+          />
+          <Callout>
+            Codes can be typed in upper or lower case, with or without the dash. To stop guessing, code entry pauses for a
+            few minutes after too many wrong codes.
           </Callout>
         </Section>
 
@@ -375,11 +439,107 @@ export function HelpGuide() {
           <UnitConverter />
           <Callout>
             In the sizer, the unit next to <strong>Drive size</strong>{" "}sets how your input is read. The TB / TiB toggle in the
-            results controls how numbers are shown. Enter in TB and view in TiB, or the other way round.
+            results controls how numbers are shown. Enter in TB and view in TiB, or the other way round. The{" "}
+            <strong>To license</strong>{" "}figure is always in TiB, the unit HyperStore licenses are sold in.
           </Callout>
+        </Section>
+
+        <Section
+          id="app"
+          title="App, offline & theme"
+          intro="Quick Sizer can be installed like an app and keeps working without a connection."
+        >
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+            <InfoCard icon={DownloadIcon} title="Install">
+              Use <strong>Install app</strong>{" "}at the bottom of any page. On iPhone and iPad, tap Share, then Add to Home
+              Screen.
+            </InfoCard>
+            <InfoCard icon={WifiOffIcon} title="Offline">
+              The calculators keep working offline. Saving, sharing and opening saved sizings need a connection.
+            </InfoCard>
+            <InfoCard icon={InfoIcon} title="Updates and theme">
+              When a new version is ready, a notice offers to reload. The theme button at the top switches between light,
+              dark and your system setting.
+            </InfoCard>
+          </div>
         </Section>
       </div>
     </main>
+  );
+}
+
+// ── tools and results ────────────────────────────────────────────────────────
+
+const TOOLS: { href: string; icon: React.ComponentType<{ className?: string }>; title: string; text: string }[] = [
+  { href: "/new", icon: CalculatorIcon, title: "Size", text: "Net usable capacity from hardware and a protection policy, or the layouts that reach a capacity target." },
+  { href: "/smart", icon: MessageSquareTextIcon, title: "Smart Sizer", text: "Describe a sizing, an expansion, a throughput need or a node in plain English. Click any part of the answer to change it." },
+  { href: "/expansion", icon: TrendingUpIcon, title: "Expand", text: "Compare a cluster you run today with the same cluster after adding nodes." },
+  { href: "/throughput", icon: GaugeIcon, title: "Throughput", text: "Node layouts estimated to reach the read and write GB/s you need, with optional headroom." },
+  { href: "/hardwarespec", icon: ServerIcon, title: "Hardware", text: "Reference specs for current Cloudian nodes: drives, sizes and estimated throughput." },
+  { href: "/mcp", icon: PlugIcon, title: "MCP", text: "Connect an AI assistant such as Claude or ChatGPT so it can use these calculators for you." },
+];
+
+function ToolCards() {
+  const features = useFeatures();
+  return (
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+      {TOOLS.filter((t) => isPathEnabled(features, t.href)).map(({ href, icon: Icon, title, text }) => (
+        <Link
+          key={href}
+          href={href}
+          className="group flex flex-col gap-1.5 rounded-[14px] border border-border/80 bg-card px-4 py-3.5 transition-colors hover:border-primary"
+        >
+          <span className="flex items-center gap-2 font-semibold">
+            <Icon className="size-4 text-muted-foreground" />
+            {title}
+            <ArrowRightIcon className="ml-auto size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+          </span>
+          <span className="text-[13px] leading-[18px] text-pretty text-muted-foreground">{text}</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function InfoCard({ icon: Icon, title, children }: { icon: React.ComponentType<{ className?: string }>; title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-[14px] border border-border/80 bg-card px-[18px] py-4">
+      <div className="flex items-center gap-2 font-semibold">
+        <Icon className="size-4 text-muted-foreground" />
+        {title}
+      </div>
+      <div className={cn("text-[13px] leading-[18px] text-pretty", BODY)}>{children}</div>
+    </div>
+  );
+}
+
+function ResultsGuide() {
+  const perfMode = usePerfMode();
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+        <InfoCard icon={DropletsIcon} title="Net usable (writable)">
+          What you can actually write: raw capacity after protection and the {STOP_PCT}% stop-write threshold. Shown in TB
+          or TiB with the toggle next to it.
+        </InfoCard>
+        <InfoCard icon={ShieldHalfIcon} title="To license">
+          The same net usable capacity in TiB, because HyperStore licenses are sold in TiB. Use this figure when quoting a
+          license.
+        </InfoCard>
+        <InfoCard icon={GaugeIcon} title="Est. throughput">
+          Estimated cluster read (R) and write (W) speed over S3 on TCP and on RDMA.{" "}
+          {perfMode === "policy"
+            ? "Writes are scaled down by the protection policy, which writes extra copies or parity."
+            : "Figures are shown as measured, whatever the protection policy."}{" "}
+          An asterisk on RDMA means the figure is derived from the RDMA gain measured on flash, because HDD was not tested
+          over RDMA.
+        </InfoCard>
+      </div>
+      <Callout tone="warn">
+        <strong>Throughput figures are estimates, not guarantees.</strong>{" "}
+        {PERF_DISCLAIMER.replace(/^All throughput figures are estimates derived from benchmark results and are not guaranteed\. /, "")}
+      </Callout>
+    </>
   );
 }
 

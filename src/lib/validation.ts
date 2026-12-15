@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanCode, codeKind } from "@/lib/code-format";
 
 export const policyTypeSchema = z.enum([
   "RF_1DC",
@@ -27,7 +28,8 @@ export const configInputSchema = z.object({
 
 export type ConfigInput = z.infer<typeof configInputSchema>;
 
+/** A 6-digit share code (or an older 6-digit edit code), or an edit code like "K7MQ-4QXZ"; comes out cleaned. */
 export const accessCodeSchema = z
   .string()
-  .trim()
-  .regex(/^\d{6}$/, "Code must be 6 digits");
+  .transform(cleanCode)
+  .refine((c) => codeKind(c) !== null, "Enter the 6-digit share code, or the edit code (like K7MQ-4QXZ).");

@@ -53,7 +53,7 @@ model Config {
   id            String   @id @default(cuid())
   token         String   @unique
   shareCode     String // 6-digit code required to view this config
-  editCode      String // 6-digit code required to edit/save this config
+  editCode      String // code required to edit/save this config: "K7MQ4QXZ" (stored without the dash); older configs have 6 digits
   notes         String?
   nodes         Int
   drivesPerNode Int
@@ -66,6 +66,10 @@ model Config {
   ecM           Int?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  // Lookups by code. Not unique: older sizings may share a 6-digit code; new codes are checked when created.
+  @@index([shareCode])
+  @@index([editCode])
 }
 
 /// On/off switch for each calculator, set in /admin. A missing row means the calculator's default.

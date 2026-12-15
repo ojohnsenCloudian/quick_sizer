@@ -5,17 +5,25 @@ import { revalidatePath } from "next/cache";
 import { setAdminCookie, clearAdminCookie, requireAdmin } from "@/lib/admin-auth";
 import { setFeature, setPerfMode } from "@/lib/features";
 import { FEATURES } from "@/lib/feature-list";
+import { analyticsPasswordSet, passwordMatches } from "@/lib/analytics-auth";
+import { clientKey, failDelay, minutes, passwordByClient } from "@/lib/attempt-limit";
 
 export async function loginAction(_prev: { error?: string } | null, formData: FormData) {
-  const password = formData.get("password") as string;
-  const expected = process.env.ADMIN_PASSWORD ?? "";
-
-  if (!expected) {
+  if (!analyticsPasswordSet()) {
     return { error: "ADMIN_PASSWORD is not configured on the server." };
   }
-  if (password !== expected) {
+  // Same limit and constant-time check as the analytics login; wrong passwords on either page count together.
+  const client = await clientKey();
+  const wait = passwordByClient.blockedFor(client);
+  if (wait) {
+    return { error: `Too many wrong attempts. Try again in ${minutes(wait)} minutes.` };
+  }
+  if (!passwordMatches(String(formData.get("password") ?? ""))) {
+    passwordByClient.fail(client);
+    await failDelay();
     return { error: "Incorrect password." };
   }
+  passwordByClient.clear(client);
 
   await setAdminCookie();
   redirect("/admin");

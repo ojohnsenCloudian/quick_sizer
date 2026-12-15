@@ -21,10 +21,13 @@ import {
   type DriveSizeUnit,
   type CalculatorInput,
 } from "@/lib/calculator";
-import { prisma } from "@/lib/db";
 import { recordMcpCall } from "@/lib/analytics";
 import { HARDWARE_MODELS } from "@/lib/hardware";
 import { configToCalculatorInput } from "@/lib/config-mapping";
+import { findByCode } from "@/lib/codes";
+import { cleanCode, codeKind } from "@/lib/code-format";
+import { clientKey, codeByClient, codeLookupSiteWide, failDelay, minutes } from "@/lib/attempt-limit";
+import type { Config } from "@/generated/prisma/client";
 import {
   highlights,
   planOptions,
@@ -174,7 +177,7 @@ const TOOLS = [
       properties: {
         currentCode: {
           type: "string",
-          description: "6-digit share or edit code of a saved sizing to use as the current cluster. Replaces the current* / policy fields.",
+          description: "Share code (6 digits) or edit code (like K7MQ-4QXZ) of a saved sizing to use as the current cluster. Replaces the current* / policy fields.",
         },
         currentNodes: { type: "number", description: "Nodes in the cluster today (all DCs)" },
         currentDrivesPerNode: { type: "number", description: "Data drives per existing node" },
@@ -296,7 +299,7 @@ const TOOLS = [
   {
     name: "get_saved_sizing",
     description:
-      "Retrieve a previously saved Quick Sizer configuration by its 6-digit share or edit code. " +
+      "Retrieve a previously saved Quick Sizer configuration by its 6-digit share code or its edit code (like K7MQ-4QXZ; older edit codes are 6 digits). " +
       "Returns the hardware inputs, policy, topology, calculated capacity, warnings, notes, and a direct link. " +
       "Any `estimated_throughput` in the answer is an estimate, not a guarantee; say so when you present it. " +
       "Older sizings with an uneven node split across DCs come back with `valid: false` and suggested node counts.",
@@ -304,7 +307,7 @@ const TOOLS = [
       type: "object",
       required: ["code"],
       properties: {
-        code: { type: "string", description: "6-digit share code (read-only) or edit code" },
+        code: { type: "string", description: "6-digit share code (read-only), or edit code like K7MQ-4QXZ" },
       },
     },
   },
@@ -467,13 +470,9 @@ async function toolCalculateExpansion(args: Record<string, unknown>, origin: str
   let plan: ExpansionPlan = { ...EMPTY_PLAN };
 
   if (args.currentCode != null) {
-    const code = String(args.currentCode).replace(/\D/g, "").slice(0, 6);
-    if (code.length !== 6) return errContent("currentCode must be exactly 6 digits.");
-    const config = await prisma.config.findFirst({
-      where: { OR: [{ shareCode: code }, { editCode: code }] },
-      orderBy: { createdAt: "desc" },
-    });
-    if (!config) return errContent("No saved sizing found with that code.");
+    const found = await mcpFindByCode(String(args.currentCode));
+    if (!found.ok) return errContent(found.error);
+    const config = found.config;
     const i = configToCalculatorInput(config);
     plan = {
       ...plan,
@@ -809,15 +808,25 @@ function toolEstimateThroughput(args: Record<string, unknown>, mode: PerfMode) {
   });
 }
 
-async function toolGetSavedSizing(args: Record<string, unknown>, mode: PerfMode) {
-  const code = String(args.code ?? "").replace(/\D/g, "").slice(0, 6);
-  if (code.length !== 6) return errContent("Code must be exactly 6 digits.");
+/** A saved sizing by code, with the same wrong-code limits as the website. */
+async function mcpFindByCode(raw: string): Promise<{ ok: true; config: Config } | { ok: false; error: string }> {
+  if (!codeKind(cleanCode(raw))) return { ok: false, error: "Code must be a 6-digit share code or an edit code like K7MQ-4QXZ." };
+  const client = await clientKey();
+  const wait = Math.max(codeByClient.blockedFor(client), codeLookupSiteWide.blockedFor("all"));
+  if (wait) return { ok: false, error: `Too many wrong codes. Try again in ${minutes(wait)} minutes.` };
+  const found = await findByCode(raw);
+  if (found.ok) return { ok: true, config: found.config };
+  if (found.reason === "ambiguous") return { ok: false, error: "That code belongs to more than one older sizing; open it from its link instead." };
+  codeByClient.fail(client);
+  codeLookupSiteWide.fail("all");
+  await failDelay();
+  return { ok: false, error: "No saved sizing found with that code." };
+}
 
-  const config = await prisma.config.findFirst({
-    where: { OR: [{ shareCode: code }, { editCode: code }] },
-    orderBy: { createdAt: "desc" },
-  });
-  if (!config) return errContent("No configuration found with that code.");
+async function toolGetSavedSizing(args: Record<string, unknown>, mode: PerfMode) {
+  const found = await mcpFindByCode(String(args.code ?? ""));
+  if (!found.ok) return errContent(found.error);
+  const config = found.config;
 
   const input = configToCalculatorInput(config);
   const r = calculate(input);

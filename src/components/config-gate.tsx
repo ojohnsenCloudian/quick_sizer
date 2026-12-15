@@ -7,6 +7,8 @@ import { LockIcon } from "lucide-react";
 import { CalculatorForm } from "@/components/calculator-form";
 import { SharedSizingView } from "@/components/shared-sizing-view";
 import { unlockConfig } from "@/app/actions";
+import { cleanCode, codeKind, formatCode } from "@/lib/code-format";
+import { takeHandedOffCode } from "@/lib/open-saved";
 import type { CalculatorInput } from "@/lib/calculator";
 
 type Unlocked = {
@@ -20,17 +22,18 @@ type Unlocked = {
 
 export function ConfigGate({ token }: { token: string }) {
   const searchParams = useSearchParams();
-  const codeFromUrl = (searchParams?.get("code") ?? "").replace(/\D/g, "").slice(0, 6);
+  // Older "Open saved" links put the code in the address (?code=…); still honoured, then removed from it.
+  const legacyCode = cleanCode(searchParams?.get("code") ?? "");
 
-  const [code, setCode] = useState(codeFromUrl);
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState<Unlocked | null>(null);
   const [isPending, startTransition] = useTransition();
   const autoUnlocked = useRef(false);
 
   function doUnlock(unlockCode: string) {
-    setError(null);
     startTransition(async () => {
+      setError(null);
       const res = await unlockConfig(token, unlockCode);
       if (!res.ok) {
         setError(res.error);
@@ -48,15 +51,17 @@ export function ConfigGate({ token }: { token: string }) {
   }
 
   useEffect(() => {
-    if (!autoUnlocked.current && codeFromUrl.length === 6) {
-      autoUnlocked.current = true;
-      doUnlock(codeFromUrl);
-    }
+    if (autoUnlocked.current) return;
+    autoUnlocked.current = true;
+    if (legacyCode) window.history.replaceState(null, "", window.location.pathname);
+    const handed = cleanCode(takeHandedOffCode(token)) || legacyCode;
+    if (codeKind(handed)) doUnlock(handed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const complete = codeKind(code) !== null;
   function handleUnlock() {
-    doUnlock(code);
+    if (complete) doUnlock(code);
   }
 
   if (!unlocked) {
@@ -69,7 +74,8 @@ export function ConfigGate({ token }: { token: string }) {
           <div>
             <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Shared sizing</h1>
             <p className="mt-1.5 text-pretty text-[13px] leading-[19px] text-muted-foreground">
-              Enter the 6-digit code you were given. The share code opens it read-only; the edit code lets you change it.
+              Enter the code you were given. The 6-digit share code opens it read-only; the edit code (like K7MQ-4QXZ) lets you
+              change it.
             </p>
           </div>
           <div className="flex w-full flex-col gap-3">
@@ -78,22 +84,26 @@ export function ConfigGate({ token }: { token: string }) {
             </label>
             <input
               id="accessCode"
-              inputMode="numeric"
-              autoComplete="one-time-code"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
               autoFocus
-              maxLength={6}
+              maxLength={9}
               placeholder="••••••"
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              onKeyDown={(e) => e.key === "Enter" && code.length === 6 && handleUnlock()}
+              value={formatCode(code)}
+              onChange={(e) => {
+                setCode(cleanCode(e.target.value));
+                setError(null);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
               aria-invalid={!!error}
-              className="h-14 w-full rounded-[12px] border border-border bg-card text-center text-2xl font-semibold tracking-[0.5em] tabular-nums outline-none transition-[border-color,box-shadow] placeholder:text-border focus:border-brand focus:ring-[3px] focus:ring-brand/30 aria-invalid:border-destructive"
+              className="h-14 w-full rounded-[12px] border border-border bg-card text-center font-mono text-2xl font-semibold tracking-[0.3em] tabular-nums outline-none transition-[border-color,box-shadow] placeholder:text-border focus:border-brand focus:ring-[3px] focus:ring-brand/30 aria-invalid:border-destructive"
             />
             {error && <p className="text-sm text-destructive">{error}</p>}
             <button
               type="button"
               onClick={handleUnlock}
-              disabled={isPending || code.length !== 6}
+              disabled={isPending || !complete}
               className="inline-flex h-11 w-full items-center justify-center rounded-[10px] bg-primary text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary/85 disabled:pointer-events-none disabled:opacity-50"
             >
               {isPending ? "Checking…" : "Open sizing"}

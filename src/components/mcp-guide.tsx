@@ -122,7 +122,7 @@ const TOOLS: {
     name: "get_saved_sizing",
     tag: "Saved",
     chip: "Open saved",
-    desc: "Retrieve a saved configuration by its 6-digit share or edit code.",
+    desc: "Retrieve a saved configuration by its share code (6 digits) or edit code.",
     demo: {
       prompt: "Open sizing code 482913",
       args: "code=482913",

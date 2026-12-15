@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRightIcon, InfoIcon, NetworkIcon } from "lucide-react";
 import { findConfigByCode } from "@/app/actions";
+import { cleanCode, codeKind, codeRemaining, formatCode } from "@/lib/code-format";
+import { handOffCode } from "@/lib/open-saved";
 import { useUnderline } from "@/components/use-underline";
 import { LicenseBadge, ThroughputBadge } from "@/components/sizer-ui";
 import { estimateForLayout } from "@/lib/performance";
@@ -61,7 +63,7 @@ const VERBS = [
 const STEPS = [
   ["Hardware", "Nodes, drives per node and drive size. Pick a typical Cloudian node if you're unsure."],
   ["Protection", "One to four sites; replication or erasure coding. We recommend a scheme for your node count."],
-  ["Share", "Get a link plus a 6-digit share code for viewers and an edit code for yourself."],
+  ["Share", "Get a link plus a 6-digit share code for viewers and a private edit code for yourself."],
 ];
 
 export default function LandingPage() {
@@ -180,13 +182,27 @@ function Hero() {
 function OpenSavedCard() {
   const router = useRouter();
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
+  const editField = useRef<HTMLInputElement | null>(null);
   const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
+  // An edit code (K7MQ-4QXZ) goes in one field instead of the six digit boxes.
+  const [editCode, setEditCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const code = digits.join("");
-  const complete = code.length === 6;
+  const code = editCode ?? digits.join("");
+  const complete = codeKind(code) !== null;
+
+  function showEditField(value: string) {
+    setEditCode(value);
+    setError(null);
+    requestAnimationFrame(() => editField.current?.focus());
+  }
 
   function setDigit(i: number, raw: string) {
+    // A letter means an edit code: move it to the edit-code field.
+    if (/[a-z]/i.test(raw)) {
+      showEditField(cleanCode(raw));
+      return;
+    }
     const d = raw.replace(/\D/g, "");
     const next = [...digits];
     setError(null);
@@ -226,16 +242,18 @@ function OpenSavedCard() {
       if (!res.ok) {
         setError(
           res.error === "No configuration found with that code."
-            ? "No sizing found for that code. Check the digits and try again."
+            ? "No sizing found for that code. Check it and try again."
             : res.error
         );
         return;
       }
-      router.push(`/c/${res.token}?code=${code}`);
+      handOffCode(res.token, code);
+      router.push(`/c/${res.token}`);
     });
   }
 
-  const remaining = 6 - code.length;
+  const remaining = codeRemaining(code);
+  const unit = editCode !== null ? "character" : "digit";
 
   return (
     <div
@@ -244,30 +262,60 @@ function OpenSavedCard() {
     >
       <div>
         <h2 className="text-[15px] font-semibold">Open a saved sizing</h2>
-        <p className="text-[13px] text-muted-foreground">Enter the 6-digit share or edit code you were given.</p>
+        <p className="text-[13px] text-muted-foreground">Enter the share code or edit code you were given.</p>
       </div>
-      <div className="flex gap-2">
-        {digits.map((d, i) => (
-          <input
-            key={i}
-            ref={(el) => {
-              boxes.current[i] = el;
-            }}
-            inputMode="numeric"
-            size={1}
-            autoComplete={i === 0 ? "one-time-code" : "off"}
-            value={d}
-            onChange={(e) => setDigit(i, e.target.value)}
-            onKeyDown={(e) => onKeyDown(i, e)}
-            onFocus={(e) => e.target.select()}
-            aria-label={`Code digit ${i + 1}`}
-            className={cn(
-              "h-14 w-0 min-w-0 flex-1 rounded-xl border-[1.5px] text-center font-mono text-2xl font-medium outline-none transition-colors focus:border-brand focus:ring-[3px] focus:ring-brand/30",
-              d ? "border-primary bg-primary/[0.04]" : "border-border bg-card"
-            )}
-          />
-        ))}
-      </div>
+      {editCode === null ? (
+        <div className="flex gap-2">
+          {digits.map((d, i) => (
+            <input
+              key={i}
+              ref={(el) => {
+                boxes.current[i] = el;
+              }}
+              inputMode="numeric"
+              size={1}
+              autoComplete={i === 0 ? "one-time-code" : "off"}
+              value={d}
+              onChange={(e) => setDigit(i, e.target.value)}
+              onKeyDown={(e) => onKeyDown(i, e)}
+              onFocus={(e) => e.target.select()}
+              aria-label={`Code digit ${i + 1}`}
+              className={cn(
+                "h-14 w-0 min-w-0 flex-1 rounded-xl border-[1.5px] text-center font-mono text-2xl font-medium outline-none transition-colors focus:border-brand focus:ring-[3px] focus:ring-brand/30",
+                d ? "border-primary bg-primary/[0.04]" : "border-border bg-card"
+              )}
+            />
+          ))}
+        </div>
+      ) : (
+        <input
+          ref={editField}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={9}
+          placeholder="K7MQ-4QXZ"
+          value={formatCode(editCode)}
+          onChange={(e) => {
+            const next = cleanCode(e.target.value);
+            setError(null);
+            // Typed digits from the start: back to the six boxes.
+            if (/^\d/.test(next)) {
+              setEditCode(null);
+              setDigits([...next.padEnd(6, " ")].map((c) => c.trim()).slice(0, 6));
+              requestAnimationFrame(() => boxes.current[Math.min(5, next.length)]?.focus());
+              return;
+            }
+            setEditCode(next);
+          }}
+          onKeyDown={(e) => e.key === "Enter" && open()}
+          aria-label="Edit code"
+          className={cn(
+            "h-14 w-full rounded-xl border-[1.5px] text-center font-mono text-2xl font-medium tracking-[0.2em] outline-none transition-colors placeholder:text-border focus:border-brand focus:ring-[3px] focus:ring-brand/30",
+            editCode ? "border-primary bg-primary/[0.04]" : "border-border bg-card"
+          )}
+        />
+      )}
       {error && <p className="text-[13px] text-destructive animate-in fade-in-0 slide-in-from-bottom-1">{error}</p>}
       <button
         type="button"
@@ -278,9 +326,9 @@ function OpenSavedCard() {
           complete ? "bg-primary text-primary-foreground hover:bg-primary/85" : "bg-card text-muted-foreground opacity-70"
         )}
       >
-        {pending ? "Looking up…" : complete ? "Open sizing" : `Enter ${remaining} more digit${remaining === 1 ? "" : "s"}`}
+        {pending ? "Looking up…" : complete ? "Open sizing" : `Enter ${remaining} more ${unit}${remaining === 1 ? "" : "s"}`}
       </button>
-      <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-[5px]">
           <span className="size-[7px] rounded-full bg-brand" />
           Share code · view
@@ -289,6 +337,20 @@ function OpenSavedCard() {
           <span className="size-[7px] rounded-full bg-primary" />
           Edit code · change
         </span>
+        <button
+          type="button"
+          onClick={() => {
+            if (editCode === null) showEditField("");
+            else {
+              setEditCode(null);
+              setError(null);
+              requestAnimationFrame(() => boxes.current[0]?.focus());
+            }
+          }}
+          className="ml-auto font-medium text-foreground underline-offset-2 hover:underline"
+        >
+          {editCode === null ? "Have an edit code?" : "Use a share code"}
+        </button>
       </div>
     </div>
   );

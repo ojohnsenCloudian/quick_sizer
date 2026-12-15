@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 import { useUnderline } from "@/components/use-underline";
 import { useFeatures } from "@/components/feature-flags";
 import { isPathEnabled } from "@/lib/feature-list";
+import { cleanCode, codeKind, formatCode } from "@/lib/code-format";
+import { handOffCode } from "@/lib/open-saved";
 import { ThemeCycleButton, ThemeToggle } from "@/components/theme-toggle";
 
 /** The Cloudian wordmark, with light lettering in dark mode. */
@@ -266,7 +268,7 @@ function CompactBar({
 
 // ── open saved ───────────────────────────────────────────────────────────────
 
-/** "Open saved" pill with a small popover that takes a 6-digit share or edit code. */
+/** "Open saved" pill with a small popover that takes a share code (6 digits) or an edit code (K7MQ-4QXZ). */
 function OpenSaved({ variant }: { variant: "pill" | "compact" }) {
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
@@ -291,8 +293,9 @@ function OpenSaved({ variant }: { variant: "pill" | "compact" }) {
     };
   }, [open]);
 
+  const complete = codeKind(code) !== null;
   function submit() {
-    if (code.length !== 6) return;
+    if (!complete) return;
     setError(null);
     startTransition(async () => {
       const res = await findConfigByCode(code);
@@ -302,7 +305,8 @@ function OpenSaved({ variant }: { variant: "pill" | "compact" }) {
       }
       setOpen(false);
       setCode("");
-      router.push(`/c/${res.token}?code=${code}`);
+      handOffCode(res.token, code);
+      router.push(`/c/${res.token}`);
     });
   }
 
@@ -340,20 +344,22 @@ function OpenSaved({ variant }: { variant: "pill" | "compact" }) {
           <div className="flex gap-2">
             <input
               autoFocus
-              inputMode="numeric"
-              maxLength={6}
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={9}
               placeholder="••••••"
-              value={code}
+              value={formatCode(code)}
               onChange={(e) => {
-                setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                setCode(cleanCode(e.target.value));
                 setError(null);
               }}
-              aria-label="6-digit share or edit code"
-              className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-center font-mono text-[15px] tracking-[0.3em] outline-none focus:border-brand focus:ring-[3px] focus:ring-brand/30"
+              aria-label="Share code or edit code"
+              className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-center font-mono text-[15px] tracking-[0.2em] outline-none focus:border-brand focus:ring-[3px] focus:ring-brand/30"
             />
             <button
               type="submit"
-              disabled={code.length !== 6 || pending}
+              disabled={!complete || pending}
               className="h-9 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/85 disabled:opacity-50"
             >
               {pending ? "…" : "Open"}

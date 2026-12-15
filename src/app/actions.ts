@@ -2,14 +2,12 @@
 
 import { nanoid } from "nanoid";
 import { prisma } from "@/lib/db";
-import { generateCode } from "@/lib/codes";
+import { accessFor, findByCode, uniqueCodes } from "@/lib/codes";
+import { cleanCode, codeKind } from "@/lib/code-format";
+import { clientKey, codeByClient, codeBySizing, codeLookupSiteWide, failDelay, minutes } from "@/lib/attempt-limit";
 import { recordServerEvent } from "@/lib/analytics";
 import { configToCalculatorInput } from "@/lib/config-mapping";
-import {
-  accessCodeSchema,
-  configInputSchema,
-  type ConfigInput,
-} from "@/lib/validation";
+import { configInputSchema, type ConfigInput } from "@/lib/validation";
 
 function toConfigData(parsed: ConfigInput) {
   const rfCopiesDc1 =
@@ -37,12 +35,13 @@ function toConfigData(parsed: ConfigInput) {
 
 export async function saveConfig(input: ConfigInput) {
   const parsed = configInputSchema.parse(input);
+  const { shareCode, editCode } = await uniqueCodes();
 
   const config = await prisma.config.create({
     data: {
       token: nanoid(10),
-      shareCode: generateCode(),
-      editCode: generateCode(),
+      shareCode,
+      editCode,
       ...toConfigData(parsed),
     },
   });
@@ -52,23 +51,50 @@ export async function saveConfig(input: ConfigInput) {
   return { token: config.token, shareCode: config.shareCode, editCode: config.editCode };
 }
 
+const CODE_HELP = "Enter the 6-digit share code, or the edit code (like K7MQ-4QXZ).";
+const tooMany = (ms: number) => `Too many wrong codes. Try again in ${minutes(ms)} minute${minutes(ms) === 1 ? "" : "s"}.`;
+
+/** A wrong code against one sizing's link: counts for the visitor and for that sizing. */
+async function guardSizing(token: string) {
+  const client = await clientKey();
+  const wait = Math.max(codeByClient.blockedFor(client), codeBySizing.blockedFor(token));
+  return {
+    wait,
+    async fail() {
+      codeByClient.fail(client);
+      codeBySizing.fail(token);
+      await failDelay();
+    },
+  };
+}
+
+/** A wrong code in a lookup by code alone: counts for the visitor and site-wide. */
+async function guardLookup() {
+  const client = await clientKey();
+  const wait = Math.max(codeByClient.blockedFor(client), codeLookupSiteWide.blockedFor("all"));
+  return {
+    wait,
+    async fail() {
+      codeByClient.fail(client);
+      codeLookupSiteWide.fail("all");
+      await failDelay();
+    },
+  };
+}
+
 export async function unlockConfig(token: string, code: string) {
-  const parsedCode = accessCodeSchema.safeParse(code);
-  if (!parsedCode.success) {
-    return { ok: false as const, error: "Code must be 6 digits" };
-  }
+  if (!codeKind(cleanCode(code))) return { ok: false as const, error: CODE_HELP };
+  const guard = await guardSizing(token);
+  if (guard.wait) return { ok: false as const, error: tooMany(guard.wait) };
 
   const config = await prisma.config.findUnique({ where: { token } });
   if (!config) {
     return { ok: false as const, error: "Config not found" };
   }
 
-  let mode: "view" | "edit";
-  if (parsedCode.data === config.editCode) {
-    mode = "edit";
-  } else if (parsedCode.data === config.shareCode) {
-    mode = "view";
-  } else {
+  const mode = accessFor(config, code);
+  if (!mode) {
+    await guard.fail();
     return { ok: false as const, error: "Incorrect code" };
   }
 
@@ -83,60 +109,44 @@ export async function unlockConfig(token: string, code: string) {
   };
 }
 
+/** Runs a lookup by code alone (home page, "Open saved", expansion), with the attempt limits. */
+async function lookup(code: string) {
+  if (!codeKind(cleanCode(code))) return { ok: false as const, error: CODE_HELP };
+  const guard = await guardLookup();
+  if (guard.wait) return { ok: false as const, error: `${tooMany(guard.wait)} You can still open a sizing from its link.` };
+  const found = await findByCode(code);
+  if (found.ok) return found;
+  if (found.reason === "ambiguous")
+    return { ok: false as const, error: "That code belongs to more than one older sizing. Open it from its link instead." };
+  await guard.fail();
+  return { ok: false as const, error: "No configuration found with that code." };
+}
+
 export async function findConfigByCode(code: string) {
-  const parsedCode = accessCodeSchema.safeParse(code);
-  if (!parsedCode.success) {
-    return { ok: false as const, error: "Code must be 6 digits" };
-  }
-
-  const config = await prisma.config.findFirst({
-    where: {
-      OR: [{ shareCode: parsedCode.data }, { editCode: parsedCode.data }],
-    },
-    select: { token: true },
-    orderBy: { createdAt: "desc" },
-  });
-
-  if (!config) {
-    return { ok: false as const, error: "No configuration found with that code." };
-  }
-
-  return { ok: true as const, token: config.token };
+  const found = await lookup(code);
+  if (!found.ok) return found;
+  return { ok: true as const, token: found.config.token };
 }
 
 // Read-only lookup used by the expansion calculator to start from a saved sizing.
 // Either the share code or the edit code works; only the hardware and policy are returned.
 export async function loadConfigByCode(code: string) {
-  const parsedCode = accessCodeSchema.safeParse(code);
-  if (!parsedCode.success) {
-    return { ok: false as const, error: "Code must be 6 digits" };
-  }
-
-  const config = await prisma.config.findFirst({
-    where: {
-      OR: [{ shareCode: parsedCode.data }, { editCode: parsedCode.data }],
-    },
-    orderBy: { createdAt: "desc" },
-  });
-
-  if (!config) {
-    return { ok: false as const, error: "No configuration found with that code." };
-  }
-
-  return { ok: true as const, input: configToCalculatorInput(config) };
+  const found = await lookup(code);
+  if (!found.ok) return found;
+  return { ok: true as const, input: configToCalculatorInput(found.config) };
 }
 
 export async function updateConfig(token: string, editCode: string, input: ConfigInput) {
-  const parsedCode = accessCodeSchema.safeParse(editCode);
-  if (!parsedCode.success) {
-    return { ok: false as const, error: "Code must be 6 digits" };
-  }
+  if (!codeKind(cleanCode(editCode))) return { ok: false as const, error: CODE_HELP };
+  const guard = await guardSizing(token);
+  if (guard.wait) return { ok: false as const, error: tooMany(guard.wait) };
 
   const existing = await prisma.config.findUnique({ where: { token } });
   if (!existing) {
     return { ok: false as const, error: "Config not found" };
   }
-  if (parsedCode.data !== existing.editCode) {
+  if (accessFor(existing, editCode) !== "edit") {
+    await guard.fail();
     return { ok: false as const, error: "Incorrect edit code" };
   }
 

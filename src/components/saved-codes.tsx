@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { formatCode } from "@/lib/code-format";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 export type SavedInfo = { token: string; shareCode: string; editCode: string };
@@ -82,7 +83,10 @@ function CodeTile({
       <button
         type="button"
         onClick={() => copy(value)}
-        className={cn("text-left font-mono font-medium", compact ? "text-xl tracking-[0.14em]" : "text-[26px] tracking-[0.18em]")}
+        className={cn(
+          "whitespace-nowrap text-left font-mono font-medium",
+          value.length > 6 ? (compact ? "text-lg tracking-[0.04em]" : "text-[22px] tracking-[0.08em]") : compact ? "text-xl tracking-[0.14em]" : "text-[26px] tracking-[0.18em]"
+        )}
         title={`Copy ${label.toLowerCase()}`}
       >
         {value}
@@ -117,7 +121,7 @@ export function SavedDialog({
               <LinkRow token={info.token} />
               <div className="grid grid-cols-2 gap-3">
                 <CodeTile label="Share code" value={info.shareCode} hint="Recipients need this to view. Send it with the link." />
-                <CodeTile label="Edit code" value={info.editCode} hint="Keep private. Lets you change this sizing later." muted />
+                <CodeTile label="Edit code" value={formatCode(info.editCode)} hint="Keep private. Lets you change this sizing later." muted />
               </div>
             </div>
             <div className="flex justify-end gap-2 border-t border-border bg-background px-6 py-3.5">
@@ -158,7 +162,7 @@ export function SavedInlineCard({ info, onOpen }: { info: SavedInfo | null; onOp
           <LinkRow token={info.token} compact />
           <div className="grid grid-cols-2 gap-2">
             <CodeTile label="Share code" value={info.shareCode} hint="For viewers" compact />
-            <CodeTile label="Edit code" value={info.editCode} hint="Keep private" muted compact />
+            <CodeTile label="Edit code" value={formatCode(info.editCode)} hint="Keep private" muted compact />
           </div>
           <button
             type="button"

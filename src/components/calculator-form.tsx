@@ -1122,7 +1122,7 @@ export function CalculatorForm({
                   <p className="text-xs leading-4 text-muted-foreground">
                     {editContext
                       ? "Updates the existing link; your codes stay the same."
-                      : "Creates a link, a 6-digit share code for viewers and an edit code for you."}
+                      : "Creates a link, a 6-digit share code for viewers and a private edit code for you."}
                   </p>
                 </div>
               )}

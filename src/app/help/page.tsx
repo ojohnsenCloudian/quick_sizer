@@ -3,7 +3,8 @@ import { HelpGuide } from "@/components/help-guide";
 
 export const metadata: Metadata = {
   title: "Help — Quick Sizer",
-  description: "How Quick Sizer calculates HyperStore capacity: policies, erasure coding schemes, expansion, sharing and units.",
+  description:
+    "How Quick Sizer works: the sizer and capacity targets, reading results and throughput estimates, policies, erasure coding, expansion, sharing, units and the app.",
 };
 
 export default function HelpPage() {

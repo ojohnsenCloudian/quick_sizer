@@ -44,28 +44,3 @@ export async function setAnalyticsCookie() {
 export async function clearAnalyticsCookie() {
   (await cookies()).delete(COOKIE);
 }
-
-// Failed-login throttle: 8 wrong passwords per client per 15 minutes (in memory, per server).
-const WINDOW_MS = 15 * 60 * 1000;
-const MAX_FAILS = 8;
-const fails = new Map<string, { count: number; since: number }>();
-
-export function loginBlocked(client: string): boolean {
-  const f = fails.get(client);
-  if (!f) return false;
-  if (Date.now() - f.since > WINDOW_MS) {
-    fails.delete(client);
-    return false;
-  }
-  return f.count >= MAX_FAILS;
-}
-
-export function noteFailedLogin(client: string) {
-  const f = fails.get(client);
-  if (!f || Date.now() - f.since > WINDOW_MS) fails.set(client, { count: 1, since: Date.now() });
-  else f.count += 1;
-}
-
-export function clearFailedLogins(client: string) {
-  fails.delete(client);
-}
