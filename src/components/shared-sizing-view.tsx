@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { ResultsPanel } from "@/components/results-panel";
+import { PresentButton } from "@/components/presentation-view";
 import { LicenseBadge, PerfDisclaimer, ThroughputBadge } from "@/components/sizer-ui";
 import { ProtocolTable } from "@/components/throughput-estimator";
 import { POLICY_DESCRIPTIONS } from "@/components/calculator-form";
@@ -151,6 +152,7 @@ export function SharedSizingView({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <PresentButton input={input} unit={unit} />
           <CopyLinkButton />
           {features.expansion && (
             <Link href={expansionUrl(input)} className={BTN_OUTLINE}>

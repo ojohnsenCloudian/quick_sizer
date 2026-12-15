@@ -8,6 +8,7 @@ import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LightbulbIcon, Link2Icon, Spa
 
 import { cn } from "@/lib/utils";
 import { useFeatures, usePerfMode } from "@/components/feature-flags";
+import { PresentButton } from "@/components/presentation-view";
 import { ResultsPanel } from "@/components/results-panel";
 import { CapacityBreakdown, CapacityStepsBar } from "@/components/capacity-charts";
 import { InfoButton, LicenseBadge, NumberField, Segmented, StepBadge, ThroughputBadge, TipBox, WarningBox } from "@/components/sizer-ui";
@@ -743,6 +744,7 @@ export function CalculatorForm({
             <div className="text-xs text-white/65">
               of {fmt(result.rawBytes)} raw · {Math.round(result.efficiency * 1000) / 10}% efficiency · 90% stop-write
             </div>
+            <PresentButton input={input} unit={displayUnit} tone="dark" className="mt-2" />
           </>
         ) : (
           <div className="max-w-[260px] text-pretty text-xs text-white/55">{emptyHint}</div>
