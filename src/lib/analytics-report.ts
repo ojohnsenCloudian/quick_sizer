@@ -14,6 +14,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/expansion": "Expand",
   "/throughput": "Throughput",
   "/hardwarespec": "Hardware guide",
+  "/deletion": "Deletion rate",
   "/kvcache": "KV cache",
   "/mcp": "MCP",
   "/help": "Help",

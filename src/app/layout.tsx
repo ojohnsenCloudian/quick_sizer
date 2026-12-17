@@ -4,7 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { SiteNav } from "@/components/site-nav";
 import { TrackView } from "@/components/track-view";
 import { FeatureFlagsProvider } from "@/components/feature-flags";
-import { getFeatureFlags, getPerfMode } from "@/lib/features";
+import { getBetaFlags, getFeatureFlags, getPerfMode } from "@/lib/features";
 import { THEME_COLORS, THEME_INIT_SCRIPT } from "@/lib/theme-script";
 import { InstallAppButton, OfflineNotice, PwaRegister } from "@/components/pwa";
 import "./globals.css";
@@ -42,7 +42,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [flags, perfMode] = await Promise.all([getFeatureFlags(), getPerfMode()]);
+  const [flags, beta, perfMode] = await Promise.all([getFeatureFlags(), getBetaFlags(), getPerfMode()]);
   return (
     <html
       lang="en"
@@ -54,7 +54,7 @@ export default async function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
-        <FeatureFlagsProvider flags={flags} perfMode={perfMode}>
+        <FeatureFlagsProvider flags={flags} beta={beta} perfMode={perfMode}>
           <SiteNav />
           <TrackView />
           {children}

@@ -11,7 +11,8 @@ import { LicenseBadge, ThroughputBadge } from "@/components/sizer-ui";
 import { estimateForLayout } from "@/lib/performance";
 import { calculate, EC_PRESETS, formatBytes, POLICY_MIN_NODES } from "@/lib/calculator";
 import { cn } from "@/lib/utils";
-import { useFeatures, usePerfMode } from "@/components/feature-flags";
+import { BetaBadge } from "@/components/beta-badge";
+import { useFeatures, useIsBeta, usePerfMode } from "@/components/feature-flags";
 import { isPathEnabled } from "@/lib/feature-list";
 
 const GOALS = [
@@ -54,6 +55,7 @@ const ASK_EXAMPLES: [string, string][] = [
 
 const MORE_TOOLS = [
   { href: "/hardwarespec", label: "Hardware guide" },
+  { href: "/deletion", label: "Deletion rate" },
   { href: "/kvcache", label: "KV-cache explorer" },
   { href: "/mcp", label: "Use from your AI assistant" },
 ];
@@ -104,6 +106,7 @@ function Hero() {
   const router = useRouter();
   const flags = useFeatures();
   const [ask, setAsk] = useState("");
+  const isBeta = useIsBeta();
   const canAsk = isPathEnabled(flags, "/smart");
   const goals = GOALS.filter((g) => isPathEnabled(flags, g.path));
   const more = MORE_TOOLS.filter((t) => isPathEnabled(flags, t.href));
@@ -149,6 +152,7 @@ function Hero() {
               className="flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] p-2 pl-4 shadow-[0_10px_40px_-10px_rgb(0_0_0/0.5)] backdrop-blur-md transition-[border-color,box-shadow] focus-within:border-brand/70 focus-within:ring-4 focus-within:ring-brand/20"
             >
               <SparklesIcon className="size-5 shrink-0 text-brand" aria-hidden />
+              {isBeta("/smart") && <BetaBadge tone="dark" />}
               <input
                 value={ask}
                 onChange={(e) => setAsk(e.target.value)}
@@ -185,7 +189,7 @@ function Hero() {
       <div className="mt-10 flex flex-col gap-3 sm:mt-12">
         <div className="text-xs font-semibold uppercase tracking-[0.1em] text-white/50">{canAsk ? "Or pick a starting point" : "Pick a starting point"}</div>
         <nav aria-label="Start" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {goals.map(({ href, icon: Icon, title, text }, i) => (
+          {goals.map(({ href, path, icon: Icon, title, text }, i) => (
             <Link
               key={href}
               href={href}
@@ -197,7 +201,10 @@ function Hero() {
                 <Icon className="size-5" />
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="text-[16px] font-semibold tracking-[-0.01em] sm:text-[17px]">{title}</span>
+                <span className="flex items-center gap-2 text-[16px] font-semibold tracking-[-0.01em] sm:text-[17px]">
+                  {title}
+                  {isBeta(path) && <BetaBadge tone="dark" />}
+                </span>
                 <span className="text-[13px] leading-[19px] text-pretty text-white/60">{text}</span>
               </span>
               <span className="mt-auto hidden items-center gap-1.5 text-[13px] font-semibold text-brand sm:inline-flex">
@@ -214,6 +221,7 @@ function Hero() {
             {more.map((t) => (
               <Link key={t.href} href={t.href} className="inline-flex items-center gap-1 font-medium text-white/80 transition-colors hover:text-white">
                 {t.label}
+                {isBeta(t.href) && <BetaBadge tone="dark" />}
                 <ArrowUpRightIcon className="size-3.5 text-white/40" />
               </Link>
             ))}

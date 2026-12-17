@@ -14,8 +14,8 @@ import {
 
 import { cn } from "@/lib/utils";
 import { requireAdmin } from "@/lib/admin-auth";
-import { logoutAction, setFeatureAction, setPerfModeAction } from "@/app/admin/actions";
-import { getFeatureFlags, getPerfMode } from "@/lib/features";
+import { logoutAction, setBetaAction, setFeatureAction, setPerfModeAction } from "@/app/admin/actions";
+import { getBetaFlags, getFeatureFlags, getPerfMode } from "@/lib/features";
 import {
   estimatePerformance,
   FLASH_RDMA_REFERENCE,
@@ -26,7 +26,8 @@ import {
   RDMA_UPLIFT,
   type PerfMode,
 } from "@/lib/performance";
-import { FEATURES } from "@/lib/feature-list";
+import { FEATURES, type BetaKey } from "@/lib/feature-list";
+import { BetaBadge } from "@/components/beta-badge";
 import { prisma } from "@/lib/db";
 import { calculate, formatBytes, POLICY_LABELS, type PolicyType } from "@/lib/calculator";
 import { configToCalculatorInput } from "@/lib/config-mapping";
@@ -222,8 +223,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const pages = Math.max(1, Math.ceil(totalConfigs / PAGE_SIZE));
   const page = Math.min(Math.max(requested, 1), pages);
 
-  const [flags, perfMode, configs, weekConfigs, monthConfigs, policyCounts, totalPageViews, weekPageViews, pageViewsByPath] = await Promise.all([
+  const [flags, beta, perfMode, configs, weekConfigs, monthConfigs, policyCounts, totalPageViews, weekPageViews, pageViewsByPath] = await Promise.all([
     getFeatureFlags(),
+    getBetaFlags(),
     getPerfMode(),
     prisma.config.findMany({ orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     prisma.config.count({ where: { createdAt: { gte: day7 } } }),
@@ -338,16 +340,18 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <SectionTitle
             icon={LayoutGridIcon}
             title="Calculators"
-            sub="A calculator that is off disappears from the navigation, the home page and links in other pages, and its address returns 404."
+            sub="A calculator that is off disappears from the navigation, the home page and links in other pages, and its address returns 404. Beta adds a Beta badge wherever it appears; it still works as normal."
           />
           <ul className="-mx-5 divide-y divide-border/70 border-t border-border/70 sm:-mx-[22px]">
             <li className="flex items-center gap-4 px-5 py-3 sm:px-[22px]">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
                   Size <span className="font-mono text-xs font-normal text-muted-foreground">/new</span>
+                  {beta.size && <BetaBadge />}
                 </div>
                 <div className="text-xs leading-[17px] text-muted-foreground">Sizer, capacity planner, saved sizings and the home page estimate.</div>
               </div>
+              <BetaToggle k="size" label="Size" on={beta.size} />
               <Pill on>Always on</Pill>
             </li>
             {FEATURES.map((f) => {
@@ -357,6 +361,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
                       {f.label}
+                      {beta[f.key] && <BetaBadge />}
                       {on ? (
                         <a
                           href={f.href}
@@ -373,6 +378,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     </div>
                     <div className="text-xs leading-[17px] text-muted-foreground">{f.desc}</div>
                   </div>
+                  <BetaToggle k={f.key} label={f.label} on={beta[f.key]} />
                   <Pill on={on}>{on ? "On" : "Off"}</Pill>
                   <form action={setFeatureAction}>
                     <input type="hidden" name="key" value={f.key} />
@@ -603,5 +609,29 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         {configs.length > 0 && <Pagination page={page} pages={pages} total={totalConfigs} />}
       </section>
     </main>
+  );
+}
+
+/** Marks a calculator as beta, or removes the mark. */
+function BetaToggle({ k, label, on }: { k: BetaKey; label: string; on: boolean }) {
+  return (
+    <form action={setBetaAction}>
+      <input type="hidden" name="key" value={k} />
+      <input type="hidden" name="beta" value={on ? "false" : "true"} />
+      <button
+        type="submit"
+        aria-pressed={on}
+        aria-label={`${on ? "Remove the beta label from" : "Mark as beta:"} ${label}`}
+        title={on ? "Shown as beta. Click to remove the label." : "Not marked as beta. Click to mark it."}
+        className={cn(
+          "inline-flex h-[26px] shrink-0 items-center rounded-full border px-2.5 text-[11px] font-bold uppercase tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/40",
+          on
+            ? "border-transparent bg-[oklch(0.82_0.14_75)] text-[oklch(0.25_0.05_60)]"
+            : "border-dashed border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+        )}
+      >
+        Beta
+      </button>
+    </form>
   );
 }

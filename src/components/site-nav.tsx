@@ -7,12 +7,13 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { findConfigByCode } from "@/app/actions";
 import { cn } from "@/lib/utils";
 import { useUnderline } from "@/components/use-underline";
-import { useFeatures } from "@/components/feature-flags";
+import { useFeatures, useIsBeta } from "@/components/feature-flags";
 import { isPathEnabled } from "@/lib/feature-list";
 import { cleanCode, codeKind, formatCode } from "@/lib/code-format";
 import { handOffCode } from "@/lib/open-saved";
 import { ThemeCycleButton, ThemeToggle } from "@/components/theme-toggle";
 import { ChevronDownIcon } from "lucide-react";
+import { BetaBadge } from "@/components/beta-badge";
 
 /** The Cloudian wordmark, with light lettering in dark mode. */
 function Logo({ className, priority }: { className: string; priority?: boolean }) {
@@ -52,6 +53,12 @@ const ALL_TOOLS = [
     desc: "Reference specs for HDD and all-flash nodes, ready to send into the sizer.",
   },
   {
+    label: "Deletion",
+    long: "Deletion rate",
+    href: "/deletion",
+    desc: "How much a cluster can delete per day, or how many servers a delete workload needs. Estimates.",
+  },
+  {
     label: "KV cache",
     long: "KV-cache explorer",
     href: "/kvcache",
@@ -65,7 +72,11 @@ const ALL_TOOLS = [
   },
 ];
 
+/** On the big headline tabs the badge sits above the label's end, so it adds no width and never wraps the row. */
+const HEADLINE_BADGE = "absolute -top-3.5 right-0 tracking-[0.08em]";
+
 const NO_TOOL_DESC = "Pick a tool, or read on below.";
+const MORE_DESC = "More tools: the hardware guide, deletion rates and more.";
 
 const HELP = { label: "Help", href: "/help" };
 
@@ -95,9 +106,11 @@ export function SiteNav() {
   const flags = useFeatures();
   const all: Tool[] = ALL_TOOLS.filter((t) => isPathEnabled(flags, t.href));
   const { active: activeAll, headline } = routeInfo(pathname, all);
-  const tools = all.filter((t, i) => PRIMARY.has(t.href) || i === activeAll);
-  const more = all.filter((t, i) => !PRIMARY.has(t.href) && i !== activeAll);
-  const active = activeAll >= 0 ? tools.indexOf(all[activeAll]) : -1;
+  const tools = all.filter((t) => PRIMARY.has(t.href));
+  const more = all.filter((t) => !PRIMARY.has(t.href));
+  // A tool from "More" that is open takes the More button's place, labelled with its own name.
+  const current = activeAll >= 0 && !PRIMARY.has(all[activeAll].href) ? all[activeAll] : undefined;
+  const active = current ? tools.length : activeAll >= 0 ? tools.indexOf(all[activeAll]) : -1;
   const sentinel = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
@@ -121,18 +134,19 @@ export function SiteNav() {
   }
 
   if (!headline) {
-    return <CompactBar tools={tools} more={more} active={active} pathname={pathname} className="sticky top-0" />;
+    return <CompactBar tools={tools} more={more} current={current} active={active} pathname={pathname} className="sticky top-0" />;
   }
 
   return (
     <>
       <header className="mx-auto w-full max-w-[1120px] px-4 pt-[18px] text-sm sm:px-6">
         <TopRow openSaved pathname={pathname} />
-        <Headline tools={tools} more={more} active={active} sentinel={sentinel} />
+        <Headline tools={tools} more={more} current={current} active={active} sentinel={sentinel} />
       </header>
       <CompactBar
         tools={tools}
         more={more}
+        current={current}
         active={active}
         pathname={pathname}
         hidden={!scrolled}
@@ -176,15 +190,18 @@ function TopRow({ openSaved, pathname }: { openSaved: boolean; pathname: string 
 function Headline({
   tools,
   more,
+  current,
   active,
   sentinel,
 }: {
   tools: readonly Tool[];
   more: readonly Tool[];
+  current?: Tool;
   active: number;
   sentinel: React.RefObject<HTMLDivElement | null>;
 }) {
   const { pos, linkRef } = useUnderline();
+  const isBeta = useIsBeta();
   const [hover, setHover] = useState<number | null>(null);
   const idx = hover ?? active;
   const underline = idx >= 0 ? pos?.[idx] : undefined;
@@ -203,14 +220,22 @@ function Headline({
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
               className={cn(
-                "block whitespace-nowrap pb-3.5 text-[22px] font-semibold leading-none tracking-[-0.035em] outline-none transition-colors duration-[250ms] sm:text-[36px] md:text-[44px]",
+                "relative block whitespace-nowrap pb-3.5 text-[22px] font-semibold leading-none tracking-[-0.035em] outline-none transition-colors duration-[250ms] sm:text-[36px] md:text-[44px]",
                 idx === i ? "text-foreground" : "text-headline-idle"
               )}
             >
               {t.label}
+              {isBeta(t.href) && <BetaBadge className={HEADLINE_BADGE} />}
             </Link>
           ))}
-          <MoreMenu tools={more} variant="headline" />
+          <MoreMenu
+            tools={more}
+            current={current}
+            variant="headline"
+            buttonRef={linkRef(tools.length)}
+            highlighted={idx === tools.length}
+            onHover={(on) => setHover(on ? tools.length : null)}
+          />
           {underline && (
             <span
               aria-hidden
@@ -221,7 +246,9 @@ function Headline({
         </nav>
         <div className="absolute inset-x-0 bottom-0 h-px bg-border" />
       </div>
-      <p className="mt-3.5 min-h-5 max-w-[620px] text-muted-foreground">{tools[idx]?.desc ?? NO_TOOL_DESC}</p>
+      <p className="mt-3.5 min-h-5 max-w-[620px] text-muted-foreground">
+        {idx === tools.length ? (current?.desc ?? MORE_DESC) : (tools[idx]?.desc ?? NO_TOOL_DESC)}
+      </p>
     </>
   );
 }
@@ -231,6 +258,7 @@ function Headline({
 function CompactBar({
   tools,
   more,
+  current,
   active,
   pathname,
   hidden,
@@ -238,11 +266,13 @@ function CompactBar({
 }: {
   tools: readonly Tool[];
   more: readonly Tool[];
+  current?: Tool;
   active: number;
   pathname: string;
   hidden?: boolean;
   className?: string;
 }) {
+  const isBeta = useIsBeta();
   return (
     <div
       inert={hidden}
@@ -265,10 +295,11 @@ function CompactBar({
               )}
             >
               {t.label}
+              {isBeta(t.href) && <BetaBadge className="ml-1" />}
             </Link>
           ))}
         </nav>
-        <MoreMenu tools={more} variant="compact" />
+        <MoreMenu tools={more} current={current} variant="compact" highlighted={!!current} />
         <div className="ml-auto flex items-center gap-1.5 text-[13px] font-medium">
           <OpenSaved variant="compact" />
           <Link
@@ -291,9 +322,24 @@ function CompactBar({
 // ── more ─────────────────────────────────────────────────────────────────────
 
 /** "More ▾": the less-used tools, each with a line on what it does. */
-function MoreMenu({ tools, variant }: { tools: readonly Tool[]; variant: "headline" | "compact" }) {
+function MoreMenu({
+  tools,
+  current,
+  variant,
+  buttonRef,
+  highlighted,
+  onHover,
+}: {
+  tools: readonly Tool[];
+  current?: Tool;
+  variant: "headline" | "compact";
+  buttonRef?: (el: HTMLElement | null) => void;
+  highlighted?: boolean;
+  onHover?: (on: boolean) => void;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const isBeta = useIsBeta();
 
   useEffect(() => {
     if (!open) return;
@@ -313,21 +359,34 @@ function MoreMenu({ tools, variant }: { tools: readonly Tool[]; variant: "headli
 
   if (tools.length === 0) return null;
   return (
-    <div ref={root} className="relative">
+    <div
+      ref={(el) => {
+        root.current = el;
+        buttonRef?.(el); // measured against the nav row for the sliding underline
+      }}
+      className="relative"
+    >
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-current={current ? "page" : undefined}
+        aria-label={current ? `${current.label}, more tools` : undefined}
         onClick={() => setOpen((o) => !o)}
+        onMouseEnter={() => onHover?.(true)}
+        onFocus={() => onHover?.(true)}
+        onBlur={() => onHover?.(false)}
         className={cn(
-          "flex items-center gap-1 whitespace-nowrap font-semibold outline-none transition-colors hover:text-foreground focus-visible:text-foreground",
+          "flex items-center gap-1 whitespace-nowrap font-semibold outline-none transition-colors duration-[250ms] hover:text-foreground focus-visible:text-foreground",
           variant === "headline"
             ? "pb-3.5 text-[22px] leading-none tracking-[-0.035em] sm:text-[36px] md:text-[44px]"
             : "h-12 shrink-0 text-sm",
-          variant === "headline" ? (open ? "text-foreground" : "text-headline-idle") : open ? "text-foreground" : "text-muted-foreground"
+          open || highlighted ? "text-foreground" : variant === "headline" ? "text-headline-idle" : "text-muted-foreground",
+          variant === "compact" && current && "shadow-[inset_0_-2px_0_var(--brand)]"
         )}
       >
-        More
+        {current ? current.label : "More"}
+        {current && isBeta(current.href) && <BetaBadge className={variant === "headline" ? HEADLINE_BADGE : "ml-1"} />}
         <ChevronDownIcon className={cn("transition-transform", variant === "headline" ? "size-[0.6em]" : "size-4", open && "rotate-180")} />
       </button>
       {open && (
@@ -337,8 +396,18 @@ function MoreMenu({ tools, variant }: { tools: readonly Tool[]; variant: "headli
           className="absolute right-0 top-full z-50 mt-1 flex w-[300px] max-w-[calc(100vw-32px)] flex-col gap-0.5 rounded-xl border border-border bg-card p-1.5 text-sm font-normal tracking-normal shadow-[0_8px_24px_rgb(0_0_0/0.1)] animate-in fade-in-0 slide-in-from-top-1 sm:left-0 sm:right-auto"
         >
           {tools.map((t) => (
-            <Link key={t.href} role="menuitem" href={t.href} onClick={() => setOpen(false)} className="flex flex-col gap-0.5 rounded-lg px-3 py-2 transition-colors hover:bg-muted">
-              <span className="font-semibold text-foreground">{t.long ?? t.label}</span>
+            <Link
+              key={t.href}
+              role="menuitem"
+              href={t.href}
+              aria-current={t === current ? "page" : undefined}
+              onClick={() => setOpen(false)}
+              className={cn("flex flex-col gap-0.5 rounded-lg px-3 py-2 transition-colors hover:bg-muted", t === current && "bg-muted")}
+            >
+              <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                {t.long ?? t.label}
+                {isBeta(t.href) && <BetaBadge />}
+              </span>
               <span className="text-xs leading-4 text-muted-foreground">{t.desc}</span>
             </Link>
           ))}

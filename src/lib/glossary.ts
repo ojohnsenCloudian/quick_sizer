@@ -57,6 +57,22 @@ export const GLOSSARY = {
     term: "Headroom",
     text: "Extra speed on top of what you asked for, so the cluster isn't running flat out. 20% headroom sizes for 1.2× your target.",
   },
+  priority: {
+    term: "Delete priority",
+    text: "How hard HyperStore works on deletes in the background. 100% is the most it will spend, up to about 45% of each server's hardware; 20% leaves nearly everything for reads and writes. Many teams run high priority outside the backup window and low priority during it.",
+  },
+  fragment: {
+    term: "Fragments to delete",
+    text: "Deleting one object means deleting every piece of it on disk. With erasure coding 9+3 that is 12 fragments per chunk; with 3 copies it is 3 replicas. The cluster's delete speed is counted in these pieces, not in objects.",
+  },
+  chunk: {
+    term: "Chunks",
+    text: "HyperStore splits objects larger than its chunk size (10 MB by default) into chunks, and protects each chunk on its own. A 64 MB object is 7 chunks, so it has 7 times as many fragments to delete as a small one.",
+  },
+  deleteRate: {
+    term: "Delete rate per server",
+    text: "About 250 fragment deletes per second per server at 100% priority. It is an estimate: real rates depend on the hardware, the drives and how busy the cluster is.",
+  },
 } as const;
 
 export type GlossaryKey = keyof typeof GLOSSARY;

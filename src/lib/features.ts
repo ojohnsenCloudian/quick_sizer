@@ -2,7 +2,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { prisma } from "@/lib/db";
-import { DEFAULT_FLAGS, type FeatureFlags, type FeatureKey } from "@/lib/feature-list";
+import { betaRowKey, DEFAULT_BETA, DEFAULT_FLAGS, type BetaFlags, type BetaKey, type FeatureFlags, type FeatureKey } from "@/lib/feature-list";
 import { DEFAULT_PERF_MODE, type PerfMode } from "@/lib/performance";
 
 /** Row key for the performance scaling switch: enabled = scale writes by the protection policy. */
@@ -31,6 +31,17 @@ export async function getFeatureFlags(): Promise<FeatureFlags> {
   return flags;
 }
 
+/** Which calculators carry a "Beta" badge. */
+export async function getBetaFlags(): Promise<BetaFlags> {
+  const rows = await readRows();
+  const beta = { ...DEFAULT_BETA };
+  for (const key of Object.keys(beta) as BetaKey[]) {
+    const v = rows.get(betaRowKey(key));
+    if (v !== undefined) beta[key] = v;
+  }
+  return beta;
+}
+
 /** How throughput estimates are scaled: figures as measured, or writes divided by the policy's overhead. */
 export async function getPerfMode(): Promise<PerfMode> {
   const v = (await readRows()).get(PERF_KEY);
@@ -52,6 +63,10 @@ async function setRow(key: string, enabled: boolean): Promise<void> {
 
 export async function setFeature(key: FeatureKey, enabled: boolean): Promise<void> {
   await setRow(key, enabled);
+}
+
+export async function setBeta(key: BetaKey, beta: boolean): Promise<void> {
+  await setRow(betaRowKey(key), beta);
 }
 
 export async function setPerfMode(mode: PerfMode): Promise<void> {

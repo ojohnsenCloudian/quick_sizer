@@ -3,8 +3,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { setAdminCookie, clearAdminCookie, requireAdmin } from "@/lib/admin-auth";
-import { setFeature, setPerfMode } from "@/lib/features";
-import { FEATURES } from "@/lib/feature-list";
+import { setBeta, setFeature, setPerfMode } from "@/lib/features";
+import { BETA_TOOLS, FEATURES } from "@/lib/feature-list";
 import { analyticsPasswordSet, passwordMatches } from "@/lib/analytics-auth";
 import { clientKey, failDelay, minutes, passwordByClient } from "@/lib/attempt-limit";
 
@@ -43,6 +43,17 @@ export async function setFeatureAction(formData: FormData) {
   if (!feature) return;
   await setFeature(feature.key, enabled);
   // Nav, home page and every gated route read the flags in the root layout.
+  revalidatePath("/", "layout");
+}
+
+/** Mark a calculator as beta, or remove the mark. Re-checks the admin cookie: server actions are public endpoints. */
+export async function setBetaAction(formData: FormData) {
+  await requireAdmin();
+  const key = formData.get("key");
+  const beta = formData.get("beta") === "true";
+  const tool = BETA_TOOLS.find((t) => t.key === key);
+  if (!tool) return;
+  await setBeta(tool.key, beta);
   revalidatePath("/", "layout");
 }
 

@@ -6,6 +6,7 @@ import {
   ArrowLeftRightIcon,
   ArrowRightIcon,
   CalculatorIcon,
+  Trash2Icon,
   DownloadIcon,
   DropletsIcon,
   GaugeIcon,
@@ -32,7 +33,8 @@ import { computeExpansion, EMPTY_PLAN } from "@/lib/expansion";
 import { PERF_DISCLAIMER } from "@/lib/performance";
 import { isPathEnabled } from "@/lib/feature-list";
 import { cn } from "@/lib/utils";
-import { useFeatures, usePerfMode } from "@/components/feature-flags";
+import { useBeta, useFeatures, useIsBeta, usePerfMode } from "@/components/feature-flags";
+import { BetaBadge } from "@/components/beta-badge";
 
 const TOC = [
   ["getting-started", "Getting started"],
@@ -42,6 +44,7 @@ const TOC = [
   ["policies", "Protection policies"],
   ["ec-schemes", "Erasure coding schemes"],
   ["expansion", "Expanding a cluster"],
+  ["deletion", "Deletion rate"],
   ["save-share", "Saving & sharing"],
   ["units", "TB vs TiB"],
   ["app", "App, offline & theme"],
@@ -58,10 +61,13 @@ const toNum = (v: string) => Math.max(0, Number(v) || 0);
 
 // ── small building blocks ────────────────────────────────────────────────────
 
-function Section({ id, title, intro, children }: { id: string; title: string; intro?: React.ReactNode; children: React.ReactNode }) {
+function Section({ id, title, beta, intro, children }: { id: string; title: string; beta?: boolean; intro?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section id={id} className="flex scroll-mt-[72px] flex-col gap-3.5">
-      <h2 className="text-2xl font-semibold tracking-[-0.02em]">{title}</h2>
+      <h2 className="flex items-center gap-2.5 text-2xl font-semibold tracking-[-0.02em]">
+        {title}
+        {beta && <BetaBadge className="text-[11px]" />}
+      </h2>
       {intro && <p className={cn("max-w-[640px] text-[15px] leading-[23px]", BODY)}>{intro}</p>}
       {children}
     </section>
@@ -180,6 +186,7 @@ function Switch({ on, onToggle, label }: { on: boolean; onToggle: () => void; la
 
 export function HelpGuide() {
   const features = useFeatures();
+  const beta = useBeta();
   const [active, setActive] = useState(0);
 
   // Scroll-spy: the last section whose top has passed under the sticky bar is current.
@@ -263,6 +270,7 @@ export function HelpGuide() {
         <Section
           id="sizer"
           title="Using the sizer"
+          beta={beta.size}
           intro={
             <>
               The{" "}
@@ -335,6 +343,7 @@ export function HelpGuide() {
         <Section
           id="expansion"
           title="Expanding an existing cluster"
+          beta={beta.expansion}
           intro={
             <>
               The{" "}
@@ -371,6 +380,48 @@ export function HelpGuide() {
               <strong>Uneven nodes.</strong>{" "}If new nodes hold much less or much more than existing ones, some nodes reach the
               stop-write line first. The calculator warns when new nodes hold over 20% less than existing ones, and suggests
               a rebalance window when they hold over 50% more.
+            </Callout>
+          </div>
+        </Section>
+
+        <Section
+          id="deletion"
+          title="Deletion rate"
+          beta={beta.deletion}
+          intro={
+            <>
+              The{" "}
+              {features.deletion ? (
+                <Link href="/deletion" className="font-semibold underline underline-offset-[3px]">
+                  Deletion rate
+                </Link>
+              ) : (
+                <span className="font-semibold">Deletion rate</span>
+              )}{" "}
+              calculator estimates how fast HyperStore&apos;s background delete service removes data. Ask what a cluster can
+              delete per day, or how many servers you need to delete an amount of data within a time window.
+            </>
+          }
+        >
+          <StepCards
+            cols="lg:grid-cols-3"
+            steps={[
+              ["Describe the data", "The typical object size and the protection: erasure coding k+m or a number of copies."],
+              ["Ask your question", "What a number of servers deletes per day on a schedule, or the servers needed for an amount in a window."],
+              ["Pick a priority", "How hard deletes run: high outside the backup window, low during it. Results update for every priority."],
+            ]}
+          />
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            <Callout>
+              <strong>Deletes are counted in pieces.</strong>{" "}Deleting an object removes every fragment or copy of it. Objects
+              larger than the HyperStore chunk size (10 MB by default) are split into chunks, each protected on its own, so a
+              64 MB object on EC 9+3 is 7 × 12 = 84 pieces. A server removes about 250 pieces per second at 100% priority, which
+              uses up to about 45% of its hardware.
+            </Callout>
+            <Callout tone="warn">
+              <strong>Estimates, not guaranteed.</strong>{" "}Real delete rates depend on the hardware, drives, object layout and
+              the rest of the workload. The chunk size and per-server rate can be changed under Advanced. Confirm with a proof
+              of concept, and size the cluster for capacity as well: it needs whichever is larger.
             </Callout>
           </div>
         </Section>
@@ -483,12 +534,14 @@ const TOOLS: { href: string; icon: React.ComponentType<{ className?: string }>; 
   { href: "/smart", icon: MessageSquareTextIcon, title: "Smart Sizer", text: "Describe a sizing, an expansion, a throughput need or a node in plain English. Click any part of the answer to change it." },
   { href: "/expansion", icon: TrendingUpIcon, title: "Expand", text: "Compare a cluster you run today with the same cluster after adding nodes." },
   { href: "/throughput", icon: GaugeIcon, title: "Throughput", text: "Node layouts estimated to reach the read and write GB/s you need. Not sure? Work it out from a backup or restore window." },
+  { href: "/deletion", icon: Trash2Icon, title: "Deletion rate", text: "How much a cluster can delete per day, or how many servers a delete workload needs. Estimates." },
   { href: "/hardwarespec", icon: ServerIcon, title: "Hardware", text: "Reference specs for current Cloudian nodes: drives, sizes and estimated throughput." },
   { href: "/mcp", icon: PlugIcon, title: "MCP", text: "Connect an AI assistant such as Claude or ChatGPT so it can use these calculators for you." },
 ];
 
 function ToolCards() {
   const features = useFeatures();
+  const isBeta = useIsBeta();
   return (
     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
       {TOOLS.filter((t) => isPathEnabled(features, t.href)).map(({ href, icon: Icon, title, text }) => (
@@ -500,6 +553,7 @@ function ToolCards() {
           <span className="flex items-center gap-2 font-semibold">
             <Icon className="size-4 text-muted-foreground" />
             {title}
+            {isBeta(href) && <BetaBadge />}
             <ArrowRightIcon className="ml-auto size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
           </span>
           <span className="text-[13px] leading-[18px] text-pretty text-muted-foreground">{text}</span>
